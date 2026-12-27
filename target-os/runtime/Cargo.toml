@@ -3,3 +3,6 @@ name = "audioos-target"
 edition.workspace = true
 version.workspace = true
 publish.workspace = true
+
+[dependencies]
+audioos-audio-output = { path = "../../audio-output" }

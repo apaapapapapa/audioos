@@ -1,72 +1,101 @@
 # AudioOS
 
-iPad から操作するヘッドレス USB ネットワークトランスポートです。Host OS が再生を管理し、Target OS が DAC 直前の受信と出力を担当する 2 台構成を目指しています。
+iPad の Web アプリから操作する Linux 向けネットワークトランスポートです。**標準の Host は 1 台で USB DAC に出力できます。** 別の機器を DAC 専用にする場合は、同じ Host を Host 専用モードに切り替えます。
 
-**現在動作するのは無音の再生シミュレーターと、同一マシン上での受信テストです。** OS 用に作成するのは Linux に組み込むファイル一式です。起動用イメージ、NAS からの音源取得、音声のデコードと機器間伝送、USB DAC 出力はまだ実装していません。
+| Host の起動モード    | 音声の経路                         | DAC の接続先                                        |
+| -------------------- | ---------------------------------- | --------------------------------------------------- |
+| `standalone`（標準） | 再生エンジン → ALSA                | Host。Target の起動や音声用のネットワーク接続は不要 |
+| `host-only`          | 再生エンジン → TCP → Target → ALSA | Target。Host はローカルの音声デバイスを開かない     |
+
+出力先は起動時に固定します。変更する場合は再生を停止して Host を再起動します。指定先が使えない場合は再生を停止して画面にエラーを表示します。他のデバイスへの自動切り替えはありません。
+
+## 対応範囲
+
+- ローカルの RIFF WAV、非圧縮の整数 PCM（形式タグ 1）、ステレオ、16 / 24 / 32 bit、8〜768 kHz に対応します。24 bit は 3 バイト詰めです。指定した機器で元のフォーマットをそのまま再生できる必要があります。
+- 出力には [ALSA の hw デバイス](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm_plugins.html) を指定します。サンプルレート変換、ビット深度の変換、音量調整、ミキシングは行いません。再生前にアンプ側で音量を確認してください。
+- 再生、一時停止、再開、停止、曲送りに対応します。一時停止では送信済みのフレームを再生し終えてから止まります。曲ごとに出力を開き直すため、ギャップレス再生には未対応です。
+- FLAC、DSD、WAVE_FORMAT_EXTENSIBLE、NAS の自動探索は未実装です。配布用アーカイブは既存の Linux に組み込む実行ファイルと設定です。起動可能な OS イメージは含みません。
+
+## 開発環境
+
+Linux 上で Rust（[rust-toolchain.toml](rust-toolchain.toml)）、Node.js（[.node-version](.node-version)）、pnpm（[package.json](package.json)）を使用します。Debian / Ubuntu の例です。
+
+```sh
+sudo apt-get install build-essential pkg-config libasound2-dev alsa-utils
+pnpm install --frozen-lockfile
+aplay -l
+```
+
+### 1 台で再生する
+
+`aplay -l` で確認したカード識別子とデバイス番号を使います。以下の `USB` と音源パスは例です。デバイスの指定は必須です。
+
+```sh
+AUDIOOS_DEVICE=hw:CARD=USB,DEV=0 pnpm host /srv/music/album/*.wav
+```
+
+Host が起動したら別のターミナルで `pnpm dev` を実行し、表示された URL から選曲します。自動再生はしません。画面に `STANDALONE` と表示されます。
+
+### 2 台で再生する
+
+下の例では Host が `192.168.50.1`、Target が `192.168.50.2` です。通信は認証・暗号化されないため、信頼できる専用 LAN 内で使用してください。Target は待ち受けるインターフェースと、接続を許す Host の IP を明示します。送信元 IP の照合だけでは認証になりません。
+
+最初に DAC をつないだ Target で実行します。
+
+```sh
+AUDIOOS_LISTEN=192.168.50.2:8788 AUDIOOS_HOST_IP=192.168.50.1 \
+  AUDIOOS_DEVICE=hw:CARD=USB,DEV=0 pnpm target
+```
+
+次に Host で実行します。Host の環境から `AUDIOOS_DEVICE` は外しておきます。
+
+```sh
+AUDIOOS_MODE=host-only AUDIOOS_TARGET_ADDR=192.168.50.2:8788 \
+  pnpm host /srv/music/album/*.wav
+```
+
+操作方法は 1 台構成と共通で、画面に `HOST ONLY` と表示されます。同じ PC で試す場合は `AUDIOOS_DEVICE=null pnpm target` を起動し、Host 側に `AUDIOOS_TARGET_ADDR=127.0.0.1:8788` を指定します。`null` は無音のテスト用で、実時間より早く再生が完了します。
+
+### 音源の指定
+
+Host に再生順で 1〜256 個の WAV ファイルを渡します。起動引数の代わりに `AUDIOOS_PLAYLIST=/srv/audioos/playlist.txt` も使えます。UTF-8 のテキストで 1 行に 1 パス、相対パスの基準はリストのあるディレクトリです。リストを変更したら Host を再起動します。
+
+Host は指定されたファイルのヘッダーを起動時に確認し、曲 ID、拡張子を除いたファイル名、長さを接続時に PWA へ渡します。検索は iPad 内で行い、直近の曲目は IndexedDB に保存します。音声データやファイルパスはブラウザーに送信しません。
+
+### デバイスや音源が手元にない場合
+
+- `pnpm demo` または従来の `pnpm transport` で無音のシミュレーターを起動できます。デモの曲目と再生時計だけを使用します。別のターミナルで `pnpm dev` を実行してください。
+- デバイス未設定の `pnpm target` はループバック限定の診断モードです。`pnpm check:target` で 4,096 バイトの疎通テストを実行できます。これは音声のテストとは独立しています。
 
 ## パッケージ構成
 
-[Cargo workspace](Cargo.toml) の 3 パッケージを個別にビルドできます。操作用の [PWA](web/) は pnpm と Vite+ で別にビルドし、どちらの OS パッケージにも含めません。
+| パッケージ                       | 担当                                                                           |
+| -------------------------------- | ------------------------------------------------------------------------------ |
+| [Host OS](host-os/)              | Axum 制御 API、SSE、再生スレッド、出力先の選択                                 |
+| [Target OS](target-os/)          | 指定した Host から PCM を受信して出力。Web サーバー、楽曲 DB、キューを持たない |
+| [再生エンジン](playback-engine/) | WAV 検証、PCM フレーム単位のシーク、デモの再生時計。Rust 標準ライブラリのみ    |
+| [音声出力](audio-output/)        | Host と Target が共用する ALSA 出力、PCM 転送。ALSA 部分はビルド時に除外可能   |
+| [コントローラー](web/)           | iPad 向け PWA。SolidJS、Vite+、IndexedDB。どちらの OS アーカイブにも含まない   |
 
-| パッケージ                       | 成果物                               | 現在の責務                                                                                                |
-| -------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| [Host OS](host-os/)              | `audioos-host` と systemd ユニット   | iPad からの操作を受け、再生エンジンを呼び出す。Axum と Tokio による HTTP API と SSE を提供                |
-| [Target OS](target-os/)          | `audioos-target` と systemd ユニット | 受信したテストデータを破棄してバイト数を返す。Web サーバー、楽曲 DB、再生キューを持たない                 |
-| [再生エンジン](playback-engine/) | `audioos-playback-engine` ライブラリ | キュー、再生・一時停止・停止、経過時間、曲の境界を管理。Host にリンクし、独立した常駐プロセスは起動しない |
+2 台構成では、曲の開始と再開ごとに TCP 接続を開きます。Host は `AOS1`、サンプルレート（u32）、ビット深度（u16）を送り、続けてフレーム数（u16）とステレオ PCM を送ります。制御値はビッグエンディアン、音声はリトルエンディアンです。ブロックは最大 8,192 フレームで、Target が書き込みを受け付けるごとに 1 バイトの応答を返します。フレーム数 0 で残りを再生して完了します。遅延の大きいネットワークでは音切れが起こり得ます。
 
-### 実装先の選び方
+## Linux 用パッケージと systemd
 
-- **操作端末** は `web/src/` で画面描画と操作を扱います。曲名の検索は端末内の IndexedDB と idb で処理します。
-- **Host** の API と外部サービス連携は `host-os/runtime/` に置きます。音源取得や出力先との接続はここで組み立て、曲順や時間に関する判断はエンジンに委ねます。
-- **再生エンジン** の処理は `playback-engine/src/` に置きます。現在は Rust 標準ライブラリだけを使います。将来の先読みやデコードも HTTP や DAC ドライバーから独立して検証できるようにします。
-- **Target** の受信処理、将来の出力用バッファと USB DAC ドライバー連携は `target-os/runtime/` に置きます。Host のコードをリンクせず、受け取ったデータの出力に専念させます。
-- **OS 固有の設定** はそれぞれの `overlay/` に、Linux のルートからの相対パスで置きます。生成ファイルはソースに混ぜません。
+| コマンド                 | 成果物                                           |
+| ------------------------ | ------------------------------------------------ |
+| `pnpm package:host`      | 2 モードを切り替えられる Host（標準）            |
+| `pnpm package:host-only` | ローカル ALSA 依存を完全に外した Host 専用ビルド |
+| `pnpm package:target`    | Target                                           |
+| `pnpm build:engine`      | 再生エンジン単体の Rust ライブラリ               |
+| `pnpm build`             | PWA の静的ファイル                               |
 
-## ローカル起動
+Linux、Bash、GNU tar、gzip を使用します。Rust 側だけなら `bash scripts/package-os.sh host`、`host-only`、`target` でもビルドできます。x86-64 と ARM64 の各 Linux 上でネイティブビルドを検証します。クロスビルドには対象アーキテクチャ用のリンカーと、ALSA を使用する場合は対象の libasound と pkg-config 設定が必要です。
 
-Node.js は `.node-version`、pnpm は `package.json` の `packageManager` に指定した版を使います。Rust は rustup と OS に合ったリンカーを用意してください。ツールチェーンは `rust-toolchain.toml` で指定しています。
+`target/os/<種類>-os-<triple>.tar.gz` に実行ファイル、サービス定義、設定例が入ります。ビルド処理はシステムにインストールしません。
 
-リポジトリのルートで依存関係をインストールし、制御 API を起動します。
-
-```sh
-pnpm install --frozen-lockfile
-pnpm host
-```
-
-既存の `pnpm transport` も Host を起動します。別のターミナルで次を実行し、表示されたローカル URL を開きます。PWA の動作確認には Target は不要です。
-
-```sh
-pnpm dev
-```
-
-1. 「接続中」を確認し、曲名の先頭を入力して選曲します。全角・半角と英字の大小を正規化します。
-2. 「同期を休止」で状態通知を切断します。画面の時計は止まり、Host では曲の進行が続きます。
-3. 「再接続」を押すと現在位置を取得します。ページを閉じて再度開いても、プロセスが動作していればキューが残ります。
-
-### Host と Target の疎通確認
-
-同じマシンの別のターミナルで `pnpm target` を起動し、待ち受け開始後に `pnpm check:target` を実行します。
-
-Host の診断コマンドは `127.0.0.1:8788` に 4,096 バイトのゼロデータを 1 回だけ送り、Target の受信バイト数と照合します。通常の再生操作ではこの接続は発生しません。実際の音声転送方式は未決定です。
-
-## パッケージのビルド
-
-| 用途             | コマンド                                                                               |
-| ---------------- | -------------------------------------------------------------------------------------- |
-| Host OS 用       | `bash scripts/package-os.sh host` または `pnpm package:host`                           |
-| Target OS 用     | `bash scripts/package-os.sh target` または `pnpm package:target`                       |
-| 再生エンジン単体 | `cargo build --locked --release -p audioos-playback-engine` または `pnpm build:engine` |
-| PWA              | `pnpm build`                                                                           |
-
-Linux 上で Bash、GNU tar、gzip を使います。OS 用のアーカイブは既定で `target/os/host-os-<triple>.tar.gz` と `target/os/target-os-<triple>.tar.gz` に出力します。`target/` は Cargo のビルド出力先です。各アーカイブには `/usr/bin/` の実行ファイルと `/usr/lib/systemd/system/` の対応サービスが入ります。ビルド中にシステムへのインストールやサービスの起動は行いません。
-
-64 ビット ARM Linux 用の Target は、x86-64 Linux からもクロスビルドできます。
-
-```sh
-rustup target add aarch64-unknown-linux-musl
-CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
-  bash scripts/package-os.sh target aarch64-unknown-linux-musl
-```
+1. 対応する Linux のルートにアーカイブの内容を配置します。ALSA を使用する環境には libasound、DAC のドライバー、デバイスへのアクセス権を持つ `audio` グループが必要です。
+2. [Host の設定例](host-os/overlay/etc/audioos/host.env.example) または [Target の設定例](target-os/overlay/etc/audioos/target.env.example) を編集して `/etc/audioos/host.env` または `/etc/audioos/target.env` に保存します。Host 専用ビルドでは必ず `host-only` を選択します。音源はサービスから読み取れる場所に置きます。`ProtectHome=yes` のためホームディレクトリは使えません。
+3. `sudo systemctl daemon-reload` の後、`sudo systemctl enable --now audioos-host` または `sudo systemctl enable --now audioos-target` を実行します。設定変更後は該当サービスを再起動します。
 
 ## PWA の確認
 
@@ -81,18 +110,20 @@ pnpm preview
 
 iPad で使う場合は、信頼できる LAN 内で `web/dist/` を HTTPS サイトのルートに配信し、同一オリジンの `/api/` を制御 API へ転送します。SSE の応答はバッファリングせずに中継します。Safari からホーム画面に追加できます。
 
-制御 API はローカル開発用に `127.0.0.1:8787` で待ち受けます。認証は未実装です。外部へ公開せず、別端末からの利用時は API と同一ホストのリバースプロキシ等でアクセスを制限してください。
+Host の制御 API は `127.0.0.1:8787` で待ち受けます。認証は未実装です。外部へ公開せず、別端末からの利用時は API と同一ホストのリバースプロキシ等でアクセスを制限してください。
 
 ## 制御 API
 
 | リクエスト          | 動作                                                                             |
 | ------------------- | -------------------------------------------------------------------------------- |
-| `GET /api/status`   | 現在の曲 ID、経過時間、長さ、再生状態を取得                                      |
+| `GET /api/status`   | モード、現在の曲 ID、経過時間、長さ、再生状態、失敗の有無を取得                  |
 | `GET /api/events`   | 接続時、操作時、曲の境界で状態を通知。定期ポーリングは行わない                   |
 | `PUT /api/queue`    | キューを置き換え、0 始まりの `index` から開始                                    |
 | `POST /api/command` | JSON 文字列の `"play"`、`"pause"`、`"stop"` を受け取る。停止時はキュー先頭に戻る |
 
-更新系リクエストは `Content-Type: application/json` を指定します。キューは 1〜256 曲、各曲の長さは 1〜86,400,000 ミリ秒です。次の例は 10 秒後に曲が切り替わります。
+状態の `mode` は `standalone`、`host-only`、`demo` のいずれかです。音声出力の開始に失敗した場合は HTTP 502、再生中の失敗は SSE と状態の `failed: true` で通知します。実再生では SSE の接続時に `tracks` が付きます。
+
+更新系リクエストは `Content-Type: application/json` を指定します。キューは 1〜256 曲、各曲の長さは 1〜86,400,000 ミリ秒です。実再生ではリストの先頭から 1 始まりの ID で選曲し、長さは WAV の実フレーム数から決まります。次の例をデモで実行すると 10 秒後に曲が切り替わります。
 
 ```json
 {
@@ -118,7 +149,7 @@ bash scripts/check-packages.sh
 
 Vite+ で整形・Lint・型を確認し、Vitest で検索とキューの変換を検証します。ビルド時に配信ファイルの gzip 圧縮後の合計が JS 50,000 バイト（Service Worker 込み）、CSS 15,000 バイトを超えると失敗します。Rust 側では、再生時刻の遷移、不正なキューの拒否、待機時の通知を検証します。
 
-`check-packages.sh` は Linux で `systemd-analyze` を使います。Host が Target をリンクしていないこと、現在の Target と再生エンジンが Rust 標準ライブラリだけで動くことを確認します。次に Host と Target のアーカイブを作成して一時ディレクトリへ展開します。各サービス定義を検証し、展開した実行ファイル同士の疎通を確認します。手動の Target が起動中の場合は先に終了してください。
+`check-packages.sh` は Linux、Python 3、binutils、`systemd-analyze` を使います。ポート 8787 と 8788 を空けてください。3 種類のアーカイブを展開し、各サービス定義と依存関係を確認します。仮想 ALSA 出力で 16 / 24 / 32 bit の PCM が元データと一致するか、Target 不通時に停止するかを検証します。実機の USB 伝送やアナログ出力は検証対象外です。
 
 ## バージョン管理
 

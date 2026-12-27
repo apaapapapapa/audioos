@@ -1,6 +1,6 @@
-import { createSignal, For, onSettled } from "solid-js";
+import { createSignal, For } from "solid-js";
 import { render } from "@solidjs/web";
-import { search, time, tracks } from "./catalog";
+import { search, time } from "./catalog";
 import { createControl } from "./control";
 import styles from "./app.module.css";
 
@@ -22,22 +22,15 @@ function Icon(props: { name: keyof typeof paths }) {
 
 function App() {
   const player = createControl();
-  const [results, setResults] = createSignal(tracks);
-  const index = () => tracks.findIndex((t) => t.id === player.status()?.trackId);
-  const current = () => tracks[index()] ?? tracks[0]!;
+  const [query, setQuery] = createSignal("");
+  const tracks = () => player.catalog().tracks;
+  const results = () => search(query(), tracks());
+  const mode = () => player.catalog().mode;
+  const demo = () => mode() === "demo";
+  const index = () => tracks().findIndex((t) => t.id === player.status()?.trackId);
+  const current = () => tracks()[index()] ?? tracks()[0]!;
   const busy = () => !player.connected() || player.pending();
   const playing = () => player.status()?.playing;
-  let revision = 0;
-
-  async function filter(text: string) {
-    const request = ++revision;
-    const matches = await search(text);
-    if (request === revision) setResults(matches);
-  }
-
-  onSettled(() => {
-    void filter("");
-  });
 
   return (
     <main class={styles.shell}>
@@ -59,8 +52,8 @@ function App() {
         <div class={styles.cover} aria-hidden="true">
           <div class={styles.sun}></div>
           <div class={styles.water}></div>
-          <span>MERIDIAN</span>
-          <small>STUDIES IN LIGHT · 01</small>
+          <span>{demo() ? "MERIDIAN" : "AUDIOOS"}</span>
+          <small>{demo() ? "STUDIES IN LIGHT · 01" : "STEREO PCM · WAV"}</small>
         </div>
         <div class={styles.console}>
           <span class={styles.label}>
@@ -75,7 +68,13 @@ function App() {
                     : "READY"}
           </span>
           <h1>{current().title}</h1>
-          <p>Meridian · Studies in Light</p>
+          <p>
+            {demo()
+              ? "Meridian · Studies in Light"
+              : mode() === "standalone"
+                ? "Host · ALSA"
+                : "Host → Target · ALSA"}
+          </p>
           <progress value={player.elapsed()} max={current().durationMs} aria-label="再生位置" />
           <div class={styles.time}>
             <span>{time(player.elapsed())}</span>
@@ -85,7 +84,7 @@ function App() {
             <button
               aria-label="前の曲"
               disabled={busy() || index() <= 0}
-              onClick={() => player.send(tracks[index() - 1]!.id)}
+              onClick={() => player.send(tracks()[index() - 1]!.id)}
             >
               <Icon name="previous" />
             </button>
@@ -94,15 +93,15 @@ function App() {
               aria-label={playing() ? "一時停止" : "再生"}
               disabled={busy()}
               onClick={() =>
-                player.send(playing() ? "pause" : index() < 0 ? tracks[0]!.id : "play")
+                player.send(playing() ? "pause" : index() < 0 ? tracks()[0]!.id : "play")
               }
             >
               <Icon name={playing() ? "pause" : "play"} />
             </button>
             <button
               aria-label="次の曲"
-              disabled={busy() || index() === tracks.length - 1}
-              onClick={() => player.send(tracks[Math.max(0, index()) + 1]!.id)}
+              disabled={busy() || Math.max(0, index()) >= tracks().length - 1}
+              onClick={() => player.send(tracks()[Math.max(0, index()) + 1]!.id)}
             >
               <Icon name="next" />
             </button>
@@ -117,12 +116,17 @@ function App() {
         </div>
       </section>
       <div class={styles.note}>
-        <span>DEMO</span>{" "}
+        <span>{demo() ? "DEMO" : mode() === "standalone" ? "STANDALONE" : "HOST ONLY"}</span>{" "}
         {player.error() ||
+          (player.status()?.failed && "音声出力が停止しました。音源と出力先を確認してください。") ||
           (player.quiet()
             ? "曲の進行は続きます。再接続すると最新の状態を表示します。"
             : player.connected()
-              ? "シミュレーターのため、音声は出ません。"
+              ? demo()
+                ? "シミュレーターのため、音声は出ません。"
+                : mode() === "standalone"
+                  ? "Hostに接続した機器で再生します。"
+                  : "指定したTargetで再生します。"
               : "再生機との接続を待っています。曲の検索はオフラインでも利用できます。")}
       </div>
       <section aria-label="収録曲">
@@ -132,7 +136,7 @@ function App() {
             type="search"
             placeholder="曲名で絞り込み"
             aria-label="曲名の前方一致検索"
-            onInput={(e) => filter(e.currentTarget.value)}
+            onInput={(e) => setQuery(e.currentTarget.value)}
           />
         </div>
         <For each={results()} fallback={<p>一致する曲がありません。</p>}>

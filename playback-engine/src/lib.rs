@@ -1,5 +1,5 @@
-//! Silent transport clock for exercising the controller without a DAC.
-//! No network, runtime, file access or audio driver dependencies.
+//! Source PCM and the device-independent demo playback clock.
+pub mod wav;
 
 use std::time::{Duration, Instant};
 

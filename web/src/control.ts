@@ -1,7 +1,10 @@
 import { createSignal, onSettled } from "solid-js";
-import { queueFrom } from "./catalog";
+import { cachedCatalog, queueFrom, remember, tracks, type Catalog, type Track } from "./catalog";
 
 interface Status {
+  mode: Catalog["mode"];
+  failed: boolean;
+  tracks?: Track[];
   trackId: number | null;
   elapsedMs: number;
   durationMs: number;
@@ -9,6 +12,7 @@ interface Status {
 }
 
 export function createControl() {
+  const [catalog, setCatalog] = createSignal<Catalog>({ mode: "demo", tracks });
   const [status, setStatus] = createSignal<Status>();
   const [connected, setConnected] = createSignal(false);
   const [quiet, setQuiet] = createSignal(false);
@@ -20,6 +24,11 @@ export function createControl() {
 
   function sync(snapshot: Status) {
     const start = performance.now();
+    if (snapshot.tracks?.length || (snapshot.mode === "demo" && catalog().mode !== "demo")) {
+      const incoming = { mode: snapshot.mode, tracks: snapshot.tracks ?? tracks };
+      setCatalog(incoming);
+      void remember(incoming).catch(() => {}); // Private browsing can disable persistence.
+    }
     setStatus(snapshot);
     setElapsed(snapshot.elapsedMs);
     window.clearInterval(timer);
@@ -59,6 +68,11 @@ export function createControl() {
   }
 
   onSettled(() => {
+    void cachedCatalog()
+      .then((saved) => {
+        if (saved?.tracks.length && !status()) setCatalog(saved);
+      })
+      .catch(() => {});
     follow();
     document.addEventListener("visibilitychange", follow);
     window.addEventListener("online", follow);
@@ -80,9 +94,13 @@ export function createControl() {
       const response = await fetch(load ? "/api/queue" : "/api/command", {
         method: load ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(load ? queueFrom(action) : action),
+        body: JSON.stringify(load ? queueFrom(action, catalog().tracks) : action),
         signal: AbortSignal.timeout(5000),
       });
+      if (response.status === 502) {
+        setError("音声出力に失敗しました。出力先と対応フォーマットを確認してください。");
+        return;
+      }
       if (!response.ok) throw new Error(response.statusText);
       // SSE is the single source of truth, including other controllers' actions.
     } catch {
@@ -102,5 +120,5 @@ export function createControl() {
     }
   }
 
-  return { status, connected, elapsed, error, send, pending, quiet, toggleSync };
+  return { catalog, status, connected, elapsed, error, send, pending, quiet, toggleSync };
 }

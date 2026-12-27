@@ -1,6 +1,8 @@
 //! The Host owns the controller API. No web framework enters the engine or the Target.
-use std::convert::Infallible;
+use crate::playback::{Action, Playback, Recording};
+use audioos_audio_output::Route;
 use std::time::{Duration, Instant};
+use std::{convert::Infallible, io, path::PathBuf};
 
 use audioos_playback_engine::{Player, Track};
 use axum::{
@@ -14,7 +16,16 @@ use futures_util::stream;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
-type Control = watch::Sender<Player>;
+#[derive(Clone)]
+struct Control {
+    now: watch::Sender<Now>,
+    live: Option<Playback>,
+}
+
+pub enum Now {
+    Demo(Player),
+    Live(Status, Instant),
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -32,35 +43,64 @@ struct Queue {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Command {
+pub enum Command {
     Play,
     Pause,
     Stop,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
-struct Status {
-    track_id: Option<u32>,
-    elapsed_ms: u64,
-    duration_ms: u64,
-    playing: bool,
+pub struct Status {
+    pub mode: &'static str,
+    pub track_id: Option<u32>,
+    pub elapsed_ms: u64,
+    pub duration_ms: u64,
+    pub playing: bool,
+    pub failed: bool,
 }
 
-fn snapshot(player: &Player) -> Status {
-    let p = player.position(Instant::now());
-    Status {
-        track_id: p.as_ref().map(|t| t.id),
-        elapsed_ms: p.as_ref().map_or(0, |t| t.elapsed.as_millis() as u64),
-        duration_ms: p.as_ref().map_or(0, |t| t.length.as_millis() as u64),
-        playing: p.is_some_and(|t| t.playing),
+impl Now {
+    pub fn snapshot(&self) -> Status {
+        match self {
+            Self::Demo(player) => {
+                let p = player.position(Instant::now());
+                Status {
+                    mode: "demo",
+                    track_id: p.as_ref().map(|t| t.id),
+                    elapsed_ms: p.as_ref().map_or(0, |t| t.elapsed.as_millis() as u64),
+                    duration_ms: p.as_ref().map_or(0, |t| t.length.as_millis() as u64),
+                    playing: p.is_some_and(|t| t.playing),
+                    failed: false,
+                }
+            }
+            Self::Live(status, start) => {
+                let mut state = *status;
+                if state.playing {
+                    state.elapsed_ms = (state.elapsed_ms + start.elapsed().as_millis() as u64)
+                        .min(state.duration_ms);
+                }
+                state
+            }
+        }
     }
+}
+
+async fn submit(live: &Playback, action: Action) -> Result<Json<Status>, StatusCode> {
+    let status = live
+        .request(action)
+        .await
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    if status.failed {
+        return Err(StatusCode::BAD_GATEWAY);
+    }
+    Ok(Json(status))
 }
 
 async fn status(State(control): State<Control>) -> impl IntoResponse {
     (
         [(header::CACHE_CONTROL, "no-store")],
-        Json(snapshot(&control.borrow())),
+        Json(control.now.borrow().snapshot()),
     )
 }
 
@@ -68,13 +108,27 @@ async fn queue(
     State(control): State<Control>,
     Json(input): Json<Queue>,
 ) -> Result<Json<Status>, StatusCode> {
-    if input.tracks.len() > 256
+    if input.index >= input.tracks.len()
+        || input.tracks.len() > 256
         || input
             .tracks
             .iter()
             .any(|t| !(1..=86_400_000).contains(&t.duration_ms))
     {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    if let Some(live) = &control.live {
+        // IDs are a local allowlist. Never open paths supplied by HTTP clients.
+        let indices = input
+            .tracks
+            .iter()
+            .map(|t| {
+                let i = t.id.checked_sub(1)? as usize;
+                live.library.get(i).map(|_| i)
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+        return submit(live, Action::Replace(indices, input.index)).await;
     }
     let tracks = input
         .tracks
@@ -86,54 +140,98 @@ async fn queue(
         .collect();
     let next = Player::start(tracks, input.index, Instant::now())
         .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
-    control.send_replace(next);
-    Ok(Json(snapshot(&control.borrow())))
+    control.now.send_replace(Now::Demo(next));
+    Ok(Json(control.now.borrow().snapshot()))
 }
 
-async fn command(State(control): State<Control>, Json(cmd): Json<Command>) -> Json<Status> {
-    control.send_modify(|p| match cmd {
-        Command::Play => p.play(Instant::now()),
-        Command::Pause => p.pause(Instant::now()),
-        Command::Stop => p.stop(),
+async fn command(
+    State(control): State<Control>,
+    Json(cmd): Json<Command>,
+) -> Result<Json<Status>, StatusCode> {
+    if let Some(live) = &control.live {
+        return submit(live, Action::Control(cmd)).await;
+    }
+    control.now.send_modify(|state| {
+        if let Now::Demo(p) = state {
+            match cmd {
+                Command::Play => p.play(Instant::now()),
+                Command::Pause => p.pause(Instant::now()),
+                Command::Stop => p.stop(),
+            }
+        }
     });
-    Json(snapshot(&control.borrow()))
+    Ok(Json(control.now.borrow().snapshot()))
+}
+
+#[derive(Serialize)]
+struct Update<'a> {
+    #[serde(flatten)]
+    status: Status,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tracks: Option<&'a [Recording]>,
 }
 
 async fn events(State(control): State<Control>) -> impl IntoResponse {
     // One snapshot on connect. Subsequent events wait for a command or a track boundary.
-    let mut receiver = control.subscribe();
+    let library = control.live.map(|live| live.library);
+    let mut receiver = control.now.subscribe();
     receiver.mark_changed();
-    let updates = stream::unfold((receiver, None), |(mut rx, deadline)| async move {
-        if let Some(at) = deadline {
-            tokio::select! {
-                change = rx.changed() => change.ok()?,
-                _ = tokio::time::sleep_until(at) => (),
+    let updates = stream::unfold(
+        (receiver, None, library),
+        |(mut rx, deadline, library)| async move {
+            if let Some(at) = deadline {
+                tokio::select! {
+                    change = rx.changed() => change.ok()?,
+                    _ = tokio::time::sleep_until(at) => (),
+                }
+            } else {
+                rx.changed().await.ok()?;
             }
-        } else {
-            rx.changed().await.ok()?;
-        }
 
-        let state = snapshot(&rx.borrow_and_update());
-        let next = state.playing.then(|| {
-            tokio::time::Instant::now()
-                + Duration::from_millis(state.duration_ms - state.elapsed_ms)
-        });
-        let event = Event::default()
-            .json_data(state)
-            .expect("scalar fields only");
-        Some((Ok::<_, Infallible>(event), (rx, next)))
-    });
+            let state = rx.borrow_and_update().snapshot();
+            let next = (state.mode == "demo" && state.playing).then(|| {
+                tokio::time::Instant::now()
+                    + Duration::from_millis(state.duration_ms - state.elapsed_ms)
+            });
+            let event = Event::default()
+                .json_data(Update {
+                    status: state,
+                    tracks: library.as_deref(),
+                })
+                .expect("scalar fields only");
+            Some((Ok::<_, Infallible>(event), (rx, next, None)))
+        },
+    );
     Sse::new(updates)
 }
 
-pub(crate) fn app() -> Router {
+pub fn live(mode: &'static str, route: Route, paths: Vec<PathBuf>) -> io::Result<Router> {
+    let now = watch::Sender::new(Now::Live(
+        Status {
+            mode,
+            ..Status::default()
+        },
+        Instant::now(),
+    ));
+    let live = Some(Playback::start(route, paths, now.clone())?);
+    Ok(router(Control { now, live }))
+}
+
+pub fn demo() -> Router {
+    router(Control {
+        now: watch::Sender::new(Now::Demo(Player::default())),
+        live: None,
+    })
+}
+
+fn router(control: Control) -> Router {
     Router::new()
         .route("/api/status", get(status))
         .route("/api/events", get(events))
         .route("/api/queue", put(queue))
         .route("/api/command", post(command))
         .layer(DefaultBodyLimit::max(32 * 1024))
-        .with_state(watch::Sender::new(Player::default()))
+        .with_state(control)
 }
 
 #[cfg(test)]
@@ -165,7 +263,7 @@ mod tests {
 
     #[tokio::test]
     async fn invalid_replacement_does_not_interrupt_current_track() {
-        let app = app();
+        let app = demo();
         let queue = r#"{"tracks":[{"id":5,"durationMs":60000}],"index":0}"#;
         assert_eq!(
             request(&app, "PUT", "/api/queue", queue).await.0,
@@ -185,7 +283,7 @@ mod tests {
     #[tokio::test]
     async fn no_periodic_events_while_stopped() {
         use futures_util::StreamExt;
-        let app = app();
+        let app = demo();
         let response = app
             .clone()
             .oneshot(Request::get("/api/events").body(Body::empty()).unwrap())

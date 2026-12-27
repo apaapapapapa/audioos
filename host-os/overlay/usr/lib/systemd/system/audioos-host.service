@@ -1,11 +1,14 @@
 [Unit]
 Description=AudioOS Host service
 After=network.target
+ConditionPathExists=/etc/audioos/host.env
 
 [Service]
 Type=exec
 ExecStart=/usr/bin/audioos-host
+EnvironmentFile=/etc/audioos/host.env
 DynamicUser=yes
+SupplementaryGroups=audio
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

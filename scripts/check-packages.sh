@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check the dependency graph, then exercise the actual contents of the two Linux archives.
+# Check the dependency graph, then exercise the contents of all three Linux archives.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -13,15 +13,15 @@ if grep -q '^audioos-target ' <<< "$host_tree"; then
   exit 1
 fi
 
-# The current receiver and silent engine are std-only. Review this when adding codecs or drivers.
-for package in audioos-target audioos-playback-engine; do
-  tree=$(runtime_tree "$package")
-  if [[ "$tree" == *$'\n'* ]]; then
-    echo "Unexpected runtime dependencies in $package" >&2
-    echo "$tree" >&2
-    exit 1
-  fi
-done
+engine_tree=$(runtime_tree audioos-playback-engine)
+[[ "$engine_tree" != *$'\n'* ]] || { echo "The engine must stay device-independent" >&2; exit 1; }
+
+# Only the PCM library and its ALSA dependencies belong on the Target.
+target_tree=$(runtime_tree audioos-target)
+if grep -Ev '^(audioos-target|audioos-audio-output|alsa|alsa-sys|libc|bitflags|cfg-if) ' <<< "$target_tree"; then
+  echo "Unexpected Target dependency" >&2
+  exit 1
+fi
 
 work=$(mktemp -d)
 cleanup() {
@@ -34,19 +34,29 @@ cleanup() {
 trap cleanup EXIT
 
 triple=$(rustc -vV | sed -n 's/^host: //p')
-for role in host target; do
-  bash scripts/package-os.sh "$role" "$triple"
-  root="$work/$role"
+for variant in host target host-only; do
+  role=${variant%-only}
+  bash scripts/package-os.sh "$variant" "$triple"
+  root="$work/$variant"
   mkdir "$root"
-  tar -xzf "${CARGO_TARGET_DIR:-target}/os/$role-os-$triple.tar.gz" -C "$root"
+  tar -xzf "${CARGO_TARGET_DIR:-target}/os/$variant-os-$triple.tar.gz" -C "$root"
   test -x "$root/usr/bin/audioos-$role"
+  test -f "$root/etc/audioos/$role.env.example"
   test -f "$root/usr/lib/systemd/system/audioos-$role.service"
   systemd-analyze verify --root="$root" --recursive-errors=no "audioos-$role.service"
 done
 test ! -e "$work/host/usr/bin/audioos-target"
 test ! -e "$work/target/usr/bin/audioos-host"
 
-"$work/target/usr/bin/audioos-target" > "$work/receiver.log" &
+deps=$(readelf -d "$work/host-only/usr/bin/audioos-host")
+if grep -q libasound <<< "$deps"; then
+  echo "Host-only build must not depend on ALSA" >&2
+  exit 1
+fi
+python3 scripts/check-playback.py "$work/host/usr/bin/audioos-host" \
+  "$work/target/usr/bin/audioos-target" "$work/host-only/usr/bin/audioos-host"
+
+env -u AUDIOOS_DEVICE -u AUDIOOS_LISTEN "$work/target/usr/bin/audioos-target" > "$work/receiver.log" &
 receiver_pid=$!
 for attempt in {1..50}; do
   kill -0 "$receiver_pid" || exit 1

@@ -1,11 +1,14 @@
 [Unit]
 Description=AudioOS Target service
 After=network.target
+ConditionPathExists=/etc/audioos/target.env
 
 [Service]
 Type=exec
 ExecStart=/usr/bin/audioos-target
+EnvironmentFile=/etc/audioos/target.env
 DynamicUser=yes
+SupplementaryGroups=audio
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

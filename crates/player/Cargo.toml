@@ -1,0 +1,5 @@
+[package]
+name = "audioos-player"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true

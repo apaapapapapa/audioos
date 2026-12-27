@@ -1,0 +1,11 @@
+{
+  "id": "/",
+  "name": "AudioOS Transport",
+  "short_name": "AudioOS",
+  "lang": "ja",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#121414",
+  "theme_color": "#121414",
+  "icons": [{ "src": "/icon.svg", "type": "image/svg+xml", "sizes": "any" }]
+}

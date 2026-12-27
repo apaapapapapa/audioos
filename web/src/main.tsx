@@ -1,0 +1,163 @@
+import { createSignal, For, onSettled } from "solid-js";
+import { render } from "@solidjs/web";
+import { search, time, tracks } from "./catalog";
+import { createControl } from "./control";
+import styles from "./app.module.css";
+
+const paths = {
+  previous: "M5 5h2v14H5zM19 5 8 12l11 7z",
+  next: "M17 5h2v14h-2zM5 5l11 7-11 7z",
+  play: "M6 3.8v16.4L20 12z",
+  pause: "M5 4h5v16H5zm9 0h5v16h-5z",
+  stop: "M5 5h14v14H5z",
+};
+
+function Icon(props: { name: keyof typeof paths }) {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d={paths[props.name]} />
+    </svg>
+  );
+}
+
+function App() {
+  const player = createControl();
+  const [results, setResults] = createSignal(tracks);
+  const index = () => tracks.findIndex((t) => t.id === player.status()?.trackId);
+  const current = () => tracks[index()] ?? tracks[0]!;
+  const busy = () => !player.connected() || player.pending();
+  const playing = () => player.status()?.playing;
+  let revision = 0;
+
+  async function filter(text: string) {
+    const request = ++revision;
+    const matches = await search(text);
+    if (request === revision) setResults(matches);
+  }
+
+  onSettled(() => {
+    void filter("");
+  });
+
+  return (
+    <main class={styles.shell}>
+      <header>
+        <div class={styles.wordmark}>
+          <img width="36" height="36" src="/icon.svg" alt="" />
+          AudioOS
+        </div>
+        <div class={styles.sync}>
+          <span role="status" class={styles.connection} data-online={String(player.connected())}>
+            {player.quiet() ? "同期休止中" : player.connected() ? "接続中" : "未接続"}
+          </span>
+          <button onClick={player.toggleSync} disabled={player.pending()}>
+            {player.connected() ? "同期を休止" : "再接続"}
+          </button>
+        </div>
+      </header>
+      <section class={styles.player} aria-label="再生コントロール">
+        <div class={styles.cover} aria-hidden="true">
+          <div class={styles.sun}></div>
+          <div class={styles.water}></div>
+          <span>MERIDIAN</span>
+          <small>STUDIES IN LIGHT · 01</small>
+        </div>
+        <div class={styles.console}>
+          <span class={styles.label}>
+            {!player.connected()
+              ? "OFFLINE"
+              : playing()
+                ? "NOW PLAYING"
+                : player.elapsed() >= current().durationMs
+                  ? "FINISHED"
+                  : player.elapsed()
+                    ? "PAUSED"
+                    : "READY"}
+          </span>
+          <h1>{current().title}</h1>
+          <p>Meridian · Studies in Light</p>
+          <progress value={player.elapsed()} max={current().durationMs} aria-label="再生位置" />
+          <div class={styles.time}>
+            <span>{time(player.elapsed())}</span>
+            <span>{time(current().durationMs)}</span>
+          </div>
+          <div class={styles.buttons}>
+            <button
+              aria-label="前の曲"
+              disabled={busy() || index() <= 0}
+              onClick={() => player.send(tracks[index() - 1]!.id)}
+            >
+              <Icon name="previous" />
+            </button>
+            <button
+              class={styles.primary}
+              aria-label={playing() ? "一時停止" : "再生"}
+              disabled={busy()}
+              onClick={() =>
+                player.send(playing() ? "pause" : index() < 0 ? tracks[0]!.id : "play")
+              }
+            >
+              <Icon name={playing() ? "pause" : "play"} />
+            </button>
+            <button
+              aria-label="次の曲"
+              disabled={busy() || index() === tracks.length - 1}
+              onClick={() => player.send(tracks[Math.max(0, index()) + 1]!.id)}
+            >
+              <Icon name="next" />
+            </button>
+            <button
+              aria-label="停止"
+              disabled={busy() || index() < 0}
+              onClick={() => player.send("stop")}
+            >
+              <Icon name="stop" />
+            </button>
+          </div>
+        </div>
+      </section>
+      <div class={styles.note}>
+        <span>DEMO</span>{" "}
+        {player.error() ||
+          (player.quiet()
+            ? "曲の進行は続きます。再接続すると最新の状態を表示します。"
+            : player.connected()
+              ? "シミュレーターのため、音声は出ません。"
+              : "再生機との接続を待っています。曲の検索はオフラインでも利用できます。")}
+      </div>
+      <section aria-label="収録曲">
+        <div class={styles.heading}>
+          <h2>収録曲</h2>
+          <input
+            type="search"
+            placeholder="曲名で絞り込み"
+            aria-label="曲名の前方一致検索"
+            onInput={(e) => filter(e.currentTarget.value)}
+          />
+        </div>
+        <For each={results()} fallback={<p>一致する曲がありません。</p>}>
+          {(track) => (
+            <button
+              class={styles.row}
+              aria-current={track.id === player.status()?.trackId ? "true" : undefined}
+              disabled={busy()}
+              onClick={() => player.send(track.id)}
+            >
+              <span>{String(track.id).padStart(2, "0")}</span>
+              <strong>{track.title}</strong>
+              <span>{time(track.durationMs)}</span>
+            </button>
+          )}
+        </For>
+      </section>
+    </main>
+  );
+}
+
+render(() => <App />, document.getElementById("app")!);
+
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {
+    console.warn("オフライン用のキャッシュを登録できませんでした。");
+  });
+}

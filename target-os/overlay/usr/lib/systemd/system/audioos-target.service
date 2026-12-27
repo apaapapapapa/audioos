@@ -1,0 +1,16 @@
+[Unit]
+Description=AudioOS Target service
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/audioos-target
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

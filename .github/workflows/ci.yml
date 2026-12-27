@@ -26,7 +26,7 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
-  transport:
+  rust:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -36,10 +36,17 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - run: cargo build --release --locked -p audioos-transport
+      - name: Check package boundaries and test native Host and Target archives
+        run: bash scripts/check-packages.sh
+      - name: Cross-compile the Target for 64-bit ARM Linux
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+        run: |
+          rustup target add aarch64-unknown-linux-musl
+          bash scripts/package-os.sh target aarch64-unknown-linux-musl
 
   release:
-    needs: [web, transport]
+    needs: [web, rust]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

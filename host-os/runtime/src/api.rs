@@ -1,8 +1,8 @@
-//! Local, silent transport prototype. The UI and the music catalogue live elsewhere.
+//! The Host owns the controller API. No web framework enters the engine or the Target.
 use std::convert::Infallible;
 use std::time::{Duration, Instant};
 
-use audioos_player::{Player, Track};
+use audioos_playback_engine::{Player, Track};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, State},
@@ -12,7 +12,7 @@ use axum::{
 };
 use futures_util::stream;
 use serde::{Deserialize, Serialize};
-use tokio::{net::TcpListener, sync::watch};
+use tokio::sync::watch;
 
 type Control = watch::Sender<Player>;
 
@@ -126,7 +126,7 @@ async fn events(State(control): State<Control>) -> impl IntoResponse {
     Sse::new(updates)
 }
 
-fn app() -> Router {
+pub(crate) fn app() -> Router {
     Router::new()
         .route("/api/status", get(status))
         .route("/api/events", get(events))
@@ -134,16 +134,6 @@ fn app() -> Router {
         .route("/api/command", post(command))
         .layer(DefaultBodyLimit::max(32 * 1024))
         .with_state(watch::Sender::new(Player::default()))
-}
-
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> std::io::Result<()> {
-    let socket = TcpListener::bind("127.0.0.1:8787").await?;
-    println!(
-        "AudioOS • silent simulator on http://{}",
-        socket.local_addr()?
-    );
-    axum::serve(socket, app()).await
 }
 
 #[cfg(test)]

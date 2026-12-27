@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/player", "crates/transport"]
+members = ["host-os/runtime", "target-os/runtime", "playback-engine"]
 resolver = "3"
 
 [workspace.package]

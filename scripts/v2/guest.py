@@ -56,6 +56,7 @@ def usb_check():
 
 if __name__ == "__main__":
     assert os.uname().machine == "aarch64"
+    print("Running V1 against the packaged arm64 services", flush=True)
     run(Path("/tmp"), HOST, TARGET, SENDER)
     print("AUDIOOS_V1_PASS")
     usb_check()

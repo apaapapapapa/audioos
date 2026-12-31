@@ -31,6 +31,7 @@ def boot(number, stream, child):
         "-chardev", f"socket,id=qmp,fd={child.fileno()}", "-mon", "chardev=qmp,mode=control",
         "-kernel", "Image",
         "-initrd", "initramfs.cpio.gz", "-append", "console=ttyAMA0 panic=1 quiet",
+        "-object", "rng-random,id=rng,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng",
         "-audiodev", "none,id=silent", "-device", "qemu-xhci,id=usb",
         "-device", "usb-audio,id=dac,bus=usb.0,audiodev=silent",
     ]

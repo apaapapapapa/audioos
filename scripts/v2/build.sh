@@ -49,7 +49,7 @@ ln -s usr/lib "$kernel/lib"
 image=("$kernel"/boot/vmlinuz-*)
 release=${image[0]##*/vmlinuz-}
 depmod -b "$kernel" "$release"
-for module in xhci-pci snd-usb-audio; do
+for module in virtio-rng xhci-pci snd-usb-audio; do
   modprobe -C /dev/null -d "$kernel" -S "$release" --show-depends "$module"
 done | sed -n 's/^insmod //p' | sed 's/ *$//' | awk '!seen[$0]++' > "$work/modules"
 while read -r module; do

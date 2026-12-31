@@ -11,6 +11,8 @@ while read -r module; do
 done < /modules/order
 busybox uname -a
 busybox cat /proc/cmdline
+# Show where an early boot stalled even if the test interpreter never starts.
+echo "Starting guest tests, kernel entropy bits $(busybox cat /proc/sys/kernel/random/entropy_avail)"
 if python3.13 -B -u -X utf8 /test/guest.py; then
     echo AUDIOOS_V2_PASS
 else

@@ -36,6 +36,7 @@ name = "audioos-audio-output"
 version = "0.0.0"
 dependencies = [
  "alsa",
+ "serde_json",
 ]
 
 [[package]]

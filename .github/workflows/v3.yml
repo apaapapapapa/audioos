@@ -12,7 +12,10 @@ permissions:
   contents: read
 
 jobs:
-  system:
+  build:
+    strategy:
+      matrix:
+        version: [baseline, candidate]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -23,14 +26,45 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            build-essential bc bison cmake cpio file flex gawk libssl-dev rsync unzip wget xz-utils
+            build-essential bc bison cmake cpio file flex gawk libssl-dev rsync unzip wget xz-utils \
+            fakeroot e2fsprogs gcc-aarch64-linux-gnu libc6-dev-arm64-cross pkg-config
+          rustup target add aarch64-unknown-linux-gnu
+      - name: Check the acceptance and integrity checks
+        run: python3 -B scripts/v3/test_run.py
       - name: Build Linux and the systemd root filesystem from empty output
         run: |
           bash scripts/v3/base.sh > build.log 2>&1 || { tail -n 100 build.log; exit 1; }
           tail -n 12 build.log
+      - name: Assemble isolated Host and Target images
+        run: bash scripts/v3/images.sh ${{ matrix.version }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: qemu-base
-          path: target/v3/base/
+          name: ${{ matrix.version }}
+          path: target/v3/${{ matrix.version }}/
           if-no-files-found: error
           retention-days: 3
+
+  recovery:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install QEMU
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-arm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: target/v3/
+      - name: Boot baseline, candidate and saved baseline with both roles
+        run: python3 scripts/v3/run.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: boot-logs
+          path: target/v3/logs/
+          if-no-files-found: error
+          retention-days: 30

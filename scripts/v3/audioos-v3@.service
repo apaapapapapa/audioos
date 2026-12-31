@@ -1,0 +1,20 @@
+[Unit]
+Description=Check the independently enabled AudioOS %i service
+After=audioos-%i.service
+SuccessAction=poweroff
+FailureAction=poweroff
+
+[Service]
+Type=oneshot
+TimeoutStartSec=90
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+ExecStartPre=/usr/bin/systemctl is-enabled audioos-%i.service
+ExecStartPre=/usr/bin/systemctl is-active audioos-%i.service
+ExecStart=/usr/bin/audioos-v3-check
+ExecStartPost=/usr/bin/systemctl is-active audioos-%i.service
+ExecStartPost=/bin/sh -ec 'test "$(systemctl show --value -p NRestarts audioos-%i.service)" = 0 && echo "V3_SERVICE %i active restarts=0"'
+
+[Install]
+WantedBy=multi-user.target

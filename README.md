@@ -137,6 +137,8 @@ Host の制御 API は `127.0.0.1:8787` で待ち受けます。認証は未実�
 
 ## テストとビルド
 
+[D-100 用 USB トランスポートの試作・評価計画](docs/d100-validation.md) に、実機を使わない試験（V1〜V5）、Raspberry Pi 5 の購入条件、実機での測定と比較試聴（P0〜P5）をまとめています。
+
 ```sh
 pnpm check
 pnpm test

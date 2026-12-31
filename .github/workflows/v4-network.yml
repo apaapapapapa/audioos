@@ -1,0 +1,47 @@
+name: V4 audio LAN
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/v4-network.yml"
+      - "scripts/v4/network.py"
+      - "scripts/v4/failure.py"
+      - "scripts/v4/rig.py"
+      - "scripts/v4/build.sh"
+      - "scripts/v4/lan.sh"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        condition: [delay, loss, target, source]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the two packaged services
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config iproute2
+          bash scripts/v4/build.sh
+      - name: Prepare read-only SFTP fixture
+        if: matrix.condition == 'source'
+        run: |
+          sudo apt-get install -y --no-install-recommends sshfs openssh-sftp-server
+          test -c /dev/fuse || sudo modprobe fuse
+      - name: Exercise only the selected fault on the private veth
+        env:
+          CONDITION: ${{ matrix.condition }}
+        run: |
+          case "$CONDITION" in
+            delay|loss) bash scripts/v4/lan.sh scripts/v4/network.py "$CONDITION" ;;
+            target|source) bash scripts/v4/lan.sh scripts/v4/failure.py "$CONDITION" ;;
+          esac

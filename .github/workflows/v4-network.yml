@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        condition: [delay, loss, target, source]
+        condition: [delay, clock, loss, target, source]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,6 +42,6 @@ jobs:
           CONDITION: ${{ matrix.condition }}
         run: |
           case "$CONDITION" in
-            delay|loss) bash scripts/v4/lan.sh scripts/v4/network.py "$CONDITION" ;;
+            delay|clock|loss) bash scripts/v4/lan.sh scripts/v4/network.py "$CONDITION" ;;
             target|source) bash scripts/v4/lan.sh scripts/v4/failure.py "$CONDITION" ;;
           esac

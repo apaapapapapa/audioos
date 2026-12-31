@@ -1,4 +1,4 @@
-//! One TCP connection per track or resume. Only one bounded block can be in flight.
+//! One TCP connection per track or resume, with at most two blocks in flight.
 //! A clean end drains the device. A disconnect interrupts it.
 use super::{Format, Output};
 use std::{
@@ -20,6 +20,7 @@ fn configure(socket: &TcpStream) -> io::Result<()> {
 pub struct Sender {
     socket: TcpStream,
     format: Format,
+    pending: usize,
 }
 
 impl Sender {
@@ -29,7 +30,11 @@ impl Sender {
         socket.write_all(MAGIC)?;
         socket.write_all(&format.rate.to_be_bytes())?;
         socket.write_all(&format.bits.to_be_bytes())?;
-        let mut sender = Self { socket, format };
+        let mut sender = Self {
+            socket,
+            format,
+            pending: 0,
+        };
         sender.ack()?;
         Ok(sender)
     }
@@ -39,6 +44,14 @@ impl Sender {
         self.socket.read_exact(&mut byte)?;
         if byte[0] != ACK {
             return Err(io::Error::other("Target rejected playback"));
+        }
+        Ok(())
+    }
+
+    fn confirm_pending(&mut self) -> io::Result<()> {
+        if self.pending != 0 {
+            self.ack()?;
+            self.pending = 0;
         }
         Ok(())
     }
@@ -52,12 +65,22 @@ impl Output for Sender {
         {
             return Err(io::Error::other("invalid PCM block"));
         }
+        // AOS1 replies in order. Overlap the next transfer with the previous
+        // ACK, but never allow a third block before the oldest ACK arrives.
         self.socket.write_all(&(frames as u16).to_be_bytes())?;
         self.socket.write_all(data)?;
-        self.ack()
+        self.confirm_pending()?;
+        self.pending = frames;
+        Ok(())
+    }
+
+    fn pending_frames(&self) -> usize {
+        self.pending
     }
 
     fn finish(&mut self) -> io::Result<()> {
+        // The last PCM ACK and the device-drained ACK are distinct.
+        self.confirm_pending()?;
         self.socket.write_all(&0u16.to_be_bytes())?;
         self.ack()
     }

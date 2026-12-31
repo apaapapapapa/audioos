@@ -44,7 +44,12 @@ pub enum Route {
 }
 
 pub trait Output: Send {
+    /// Submit a block. The caller must finish the stream to drain queued writes.
     fn write_frames(&mut self, data: &[u8]) -> io::Result<()>;
+    /// Submitted frames whose acceptance has not been confirmed yet.
+    fn pending_frames(&self) -> usize {
+        0
+    }
     fn finish(&mut self) -> io::Result<()>;
 }
 

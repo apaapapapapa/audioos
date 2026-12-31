@@ -102,9 +102,22 @@ struct Stream {
     output: Box<dyn Output>,
     format: Format,
     block: Vec<u8>,
+    // The source cursor can lead Worker::frame by one unconfirmed block.
+    submitted: u64,
     // Only the playback thread writes this. A new stream gets its own counter so
     // replacing a track can never move a pending snapshot of the previous one.
     position_ms: Arc<AtomicU64>,
+}
+
+impl Stream {
+    fn update_position(&self) -> u64 {
+        let frame = self.submitted - self.output.pending_frames() as u64;
+        self.position_ms.store(
+            frame * 1000 / u64::from(self.format.rate),
+            Ordering::Relaxed,
+        );
+        frame
+    }
 }
 
 struct Worker {
@@ -175,6 +188,7 @@ impl Worker {
             output: self.route.open(format)?,
             format,
             block: vec![0; format.frame_bytes() * format.block_frames()],
+            submitted: self.frame,
             position_ms: Arc::new(AtomicU64::new(self.frame * 1000 / u64::from(format.rate))),
         });
         Ok(())
@@ -198,9 +212,7 @@ impl Worker {
             }
             Action::Control(Command::Pause) => {
                 // Drain accepted frames before closing. Resume at exactly the next frame.
-                if let Some(mut stream) = self.stream.take() {
-                    stream.output.finish()?;
-                }
+                self.finish_stream()?;
             }
             Action::Control(Command::Stop) => {
                 self.stream = None;
@@ -212,23 +224,30 @@ impl Worker {
         Ok(())
     }
 
+    fn finish_stream(&mut self) -> io::Result<()> {
+        if let Some(mut stream) = self.stream.take() {
+            let result = stream.output.finish();
+            // A failed device drain can still follow a successful final PCM ACK.
+            self.frame = stream.update_position();
+            result?;
+        }
+        Ok(())
+    }
+
     // Return true only at track boundaries. Device backpressure controls playback speed.
     fn pump(&mut self) -> io::Result<bool> {
         let total = self.current().unwrap().wave.frames;
         let stream = self.stream.as_mut().unwrap();
-        let frames = (total - self.frame).min(stream.format.block_frames() as u64);
+        let frames = (total - stream.submitted).min(stream.format.block_frames() as u64);
         let bytes = &mut stream.block[..frames as usize * stream.format.frame_bytes()];
         stream.file.read_exact(bytes)?;
         stream.output.write_frames(bytes)?;
-        self.frame += frames;
-        stream.position_ms.store(
-            self.frame * 1000 / u64::from(stream.format.rate),
-            Ordering::Relaxed,
-        );
-        if self.frame < total {
+        stream.submitted += frames;
+        self.frame = stream.update_position();
+        if stream.submitted < total {
             return Ok(false);
         }
-        self.stream.take().unwrap().output.finish()?;
+        self.finish_stream()?;
         if self.index + 1 < self.queue.len() {
             self.index += 1;
             self.frame = 0;

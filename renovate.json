@@ -16,11 +16,7 @@
   "packageRules": [
     {
       "description": "Automatically merge major, minor and patch updates after CI passes",
-      "matchUpdateTypes": [
-        "major",
-        "minor",
-        "patch"
-      ],
+      "matchUpdateTypes": ["major", "minor", "patch"],
       "automerge": true
     }
   ]

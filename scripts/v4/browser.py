@@ -1,11 +1,13 @@
 """Control the production PWA in a touch browser. Only the browser goes offline."""
 import argparse
 import os
+import signal
+import socket
 import subprocess
 import tempfile
 import time
 import urllib.request
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -15,9 +17,12 @@ from rig import BPS, ROOT, Capture, api, check_lan, fixture, host, require, targ
 
 @contextmanager
 def preview():
-    url = "http://127.0.0.1:4173"
+    # Use a fresh endpoint so a stale preview cannot satisfy the readiness check.
+    with socket.create_server(("127.0.0.1", 0)) as probe:
+        port = probe.getsockname()[1]
+    url = f"http://127.0.0.1:{port}"
     cmd = [ROOT / "node_modules/.bin/vp", "preview", "--host", "127.0.0.1",
-           "--port", "4173", "--strictPort"]
+           "--port", str(port), "--strictPort"]
 
     def ready():
         require(proc.poll() is None, "Preview stopped")
@@ -27,12 +32,19 @@ def preview():
         except OSError:
             return False
 
-    with subprocess.Popen(cmd, cwd=ROOT) as proc:
+    def closed():
+        with socket.socket() as sock:
+            return sock.connect_ex(("127.0.0.1", port)) != 0
+
+    with subprocess.Popen(cmd, cwd=ROOT, start_new_session=True) as proc:
         try:
             wait_for(ready, timeout=20)
             yield url
         finally:
-            proc.terminate()
+            # vp spawns a separate Vite process which can outlive its launcher.
+            with suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGTERM)
+            wait_for(closed)
 
 
 def exercise(browser, url, paths, capture, offline, seconds):

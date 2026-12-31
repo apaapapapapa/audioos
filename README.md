@@ -151,7 +151,7 @@ bash scripts/check-packages.sh
 
 Vite+ で整形・Lint・型を確認し、Vitest で検索とキューの変換を検証します。ビルド時に配信ファイルの gzip 圧縮後の合計が JS 50,000 バイト（Service Worker 込み）、CSS 15,000 バイトを超えると失敗します。Rust 側では、再生時刻の遷移、不正なキューの拒否、待機時の通知を検証します。
 
-`check-packages.sh` は Linux、Python 3、binutils、`systemd-analyze` を使います。ポート 8787 と 8788 を空けてください。3 種類のアーカイブを展開し、各サービス定義と依存関係を確認します。仮想 ALSA 出力で 16 / 24 / 32 bit の PCM が元データと一致するか、Target 不通時に停止するかを検証します。実機の USB 伝送やアナログ出力は検証対象外です。
+`check-packages.sh` は Linux、Python 3.10 以降、binutils、`systemd-analyze` を使います。ポート 8787 と 8788 を空けてください。3 種類のアーカイブを展開し、各サービス定義と依存関係を確認します。単体と Host・Target 分離で 44.1 / 16、48 / 16、96 / 24、192 / 24 と追加の 192 / 32（kHz / bit）を照合します。仮想 ALSA が受けた形式と PCM、一時停止・再開、非対応 WAV の拒否、出力先不通時の停止を検証します。実機の USB 伝送やアナログ出力は検証対象外です。
 
 ## バージョン管理
 

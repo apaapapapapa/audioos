@@ -1,0 +1,74 @@
+name: V5 Linux endurance kit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/v5-kit.yml"
+      - "scripts/v5-kit/**"
+      - "scripts/v5/**"
+
+permissions:
+  contents: read
+
+jobs:
+  kit:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build standalone Host and V5 output
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+          bash scripts/v5/build.sh
+      - name: Stage only the runtime and test files
+        run: |
+          mkdir -p kit
+          cp --parents target/v5/host/usr/bin/audioos-host target/v5/alsa/libasound_module_pcm_audioosv5.so scripts/v5/run.py kit/
+          cp scripts/v5-kit/run-v5.py scripts/v5-kit/README.md kit/
+          cd kit
+          python3 - <<'PY'
+          import hashlib, json, os, platform
+          from pathlib import Path
+          files = {str(p): hashlib.sha256(p.read_bytes()).hexdigest()
+                   for p in sorted(Path(".").rglob("*")) if p.is_file()}
+          build = dict(commit=os.environ["GITHUB_SHA"], machine=platform.machine(), sha256=files)
+          Path("build.json").write_text(json.dumps(build, indent=2) + "\n")
+          print(json.dumps(build))
+          PY
+      - name: Test the standalone kit and evidence export without a checkout
+        run: |
+          tmp=$(mktemp -d)
+          cp -r kit/. "$tmp/"
+          cd "$tmp"
+          chmod -x target/v5/host/usr/bin/audioos-host
+          python3 run-v5.py --smoke
+          python3 run-v5.py --smoke --buffer-ms 500
+          python3 - <<'PY'
+          import json, zipfile
+          from pathlib import Path
+          sizes = []
+          for file in Path(".").glob("v5-*.zip"):
+              with zipfile.ZipFile(file) as z:
+                  assert set(z.namelist()) == {"build.json", "summary.json", "1A/events.txt",
+                                               "1A/host.log", "1A/progress.json", "1A/result.json", "1A/times.bin"}
+                  assert z.testzip() is None
+                  result = json.loads(z.read("1A/result.json"))
+                  assert result["result"] == "PASS" and result["frames"] == 380100
+                  sizes.append(result["buffer_ms"])
+          assert sorted(sizes) == [80, 500]
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v5-kit-${{ runner.arch }}
+          path: kit/
+          retention-days: 30
+          if-no-files-found: error

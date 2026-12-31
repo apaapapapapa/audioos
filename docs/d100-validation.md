@@ -1,18 +1,26 @@
 # D-100 用 USB トランスポートの試作・評価計画
 
-**最初の作業は V1 の不足分を埋めること。** 手持ちの PC で V1〜V5 を進める間は、追加ハードウェア費を 0 円と見込む。次に P0 で PC と LUXMAN D-100 CENTENNIAL を USB 直結し、Linux で再生できる形式と測定の基準を確認してから Raspberry Pi 5 を発注する。
+**V1 と V2 に合格。次は V3 の Buildroot 試作。** V3〜V5 と P0〜P5 は未評価。仮想試験 V1〜V5 の追加機材費は 0 円。P0 で手持ちの PC と LUXMAN D-100 CENTENNIAL を USB 直結し、Linux で再生できる形式と測定の基準を確認してから Raspberry Pi 5 を発注する。
 
-2026 年 12 月 31 日時点で V1 は一部確認済み。V2〜V5 と P0〜P5 は未評価。以下の合格条件はこのプロジェクトでの採否に使う。実装済みの範囲は [README](../README.md) を参照。
+## V1-02　2026 年 12 月 31 日の再生試験
 
-## 確認済みの結果と次の変更
+[実装 e9e0789](https://github.com/apaapapapapa/audioos/commit/e9e078974c2eb322b910008d2e3eba856b0e439a) に続き、[8903366 の CI](https://github.com/apaapapapapa/audioos/actions/runs/52922701838) で [Ubuntu 24.04 x86-64](https://github.com/apaapapapapa/audioos/actions/runs/52922701838/job/163846383646) と [Ubuntu 24.04 ARM64](https://github.com/apaapapapapa/audioos/actions/runs/52922701838/job/163846383639) が合格した。各 CPU で Rust 12 件とパッケージ試験を実行。Web の 4 件、整形・型検査、ビルドも成功した。
 
-- **確認済み**　[基準コミット cc7f422](https://github.com/apaapapapapa/audioos/commit/cc7f42242cdcd61c5e2a2ce156b944a6aa07ca13) の [CI](https://github.com/apaapapapapa/audioos/actions/runs/52053863452) では、x86-64 と ARM64 の Ubuntu 上で、単体と同一マシン内の Host・Target 分離の両方を実行した。仮想 ALSA に出た PCM は 44.1 kHz / 16 bit、96 kHz / 24 bit、192 kHz / 32 bit で元データと一致。一時停止・再開時のフレーム保持と、Target 不通時にローカル出力へ切り替わらないことも確認した。
-- **補助試験**　仮想 ALSA 単体で常用 4 形式のデータ一致、同形式の再オープン 100 回、異レートへの切替 50 回を確認した。AudioOS を経由した曲間連結、USB 転送、実時間 8 時間の結果は未取得。
-- **次の変更**　[再生テスト](../scripts/check-playback.py) に 48 kHz / 16 bit と 192 kHz / 24 bit を追加し、192 kHz / 32 bit も残す。現在はビット深度だけでファイル名を決めているため、レートとビット深度の組で一意にし、曲目と ID の期待値も合わせる。現行の 192 kHz / 32 bit の成功を 24 bit の成功に数えない。
+| 曲 ID | ステレオ PCM             | ALSA 実形式 | x86-64 単体／分離 | ARM64 単体／分離 |
+| ----- | ------------------------ | ----------- | ----------------- | ---------------- |
+| 1     | 44.1 kHz / 16 bit        | S16_LE      | 一致／一致        | 一致／一致       |
+| 2     | 48 kHz / 16 bit          | S16_LE      | 一致／一致        | 一致／一致       |
+| 3     | 96 kHz / 24 bit          | S24_3LE     | 一致／一致        | 一致／一致       |
+| 4     | 192 kHz / 24 bit         | S24_3LE     | 一致／一致        | 一致／一致       |
+| 5     | 192 kHz / 32 bit（追加） | S32_LE      | 一致／一致        | 一致／一致       |
 
-### 今すぐ再現できる範囲
+- **照合**　各曲 32,771 フレーム。レートとビット深度でファイル名を区別し、曲 ID・長さも検証する。単体、標準 Host の分離モード、ALSA を含まない Host 専用版の 3 構成で、通常再生と一時停止・再開を各 1 回照合した。2 CPU × 3 構成 × 5 形式 × 2 通りの計 60 回（常用 48、追加 12）で左右の入れ替え、不一致、欠落、重複は各 0。分離時は同一マシン内の TCP を使った。
+- **異常系**　8 bit WAV は両モードで起動時に拒否。単体側の ALSA 不通、Target 側の ALSA 不通、Target 停止の 3 条件で HTTP 502、`failed=true`、`playing=false` を確認し、代替出力への書き込みはなかった。
+- **以前の結果**　[初回 CI](https://github.com/apaapapapapa/audioos/actions/runs/52053863452) の対象は 44.1 / 16、96 / 24、192 / 32。仮想 ALSA 単独での同形式再オープン 100 回と異レート切替 50 回は補助記録。V5 の実時間試験、P2 の曲間連結は未評価。
 
-Linux 上のリポジトリ直下で、[Rust ツールチェーン](../rust-toolchain.toml)、ALSA 開発ファイル、pkg-config、ビルドツール、Python 3、binutils、systemd-analyze を用意し、TCP ポート 8787 と 8788 を空ける。
+### V1 の再現手順
+
+Linux 上のリポジトリ直下で、[Rust ツールチェーン](../rust-toolchain.toml)、ALSA 開発ファイル、pkg-config、ビルドツール、Python 3.10 以降、binutils、systemd-analyze を用意し、TCP ポート 8787 と 8788 を空ける。
 
 ```sh
 cargo test --workspace --locked
@@ -20,6 +28,50 @@ bash scripts/check-packages.sh
 ```
 
 [パッケージ試験](../scripts/check-packages.sh) は Host、Target、Host 専用版をビルドし、専用の ALSA 設定で出力をファイルに捕捉する。ログの `ALSA captured identical`、`all frames preserved`、`offline Target` と終了コードを確認する。各アーキテクチャで実行し、[CI](../.github/workflows/ci.yml) の実行 URL と対象コミットを残す。このコマンドで V2 以降の試験は実行されない。
+
+## V2 QEMU
+
+[ゲストの構築](../scripts/v2/build.sh)と[起動試験](../scripts/v2/run.py)は Linux 上の一般ユーザーで実行する。Windows 11 では WSL2 の Linux 側にリポジトリを置く。仮想化支援機能、USB 実機、ホストの音声出力は不要。初回ビルド時は Rust と Debian の配布元に接続する。
+
+### 再現手順
+
+x86-64 の Debian / Ubuntu で Rust を rustup から導入済みの場合、リポジトリ直下で以下を実行する。管理者権限は開発ツールの導入時だけ使う。
+
+```sh
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends \
+  build-essential curl ca-certificates pkg-config binutils python3 cpio kmod xz-utils \
+  gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-system-arm
+rustup target add aarch64-unknown-linux-gnu
+bash scripts/v2/build.sh
+python3 scripts/v2/run.py --boots 3
+```
+
+- ビルド時に [Debian 13 パッケージの一覧](../scripts/v2/packages.sha256)と SHA-256 を照合し、カーネル、USB ドライバー、Python、ALSA、3 種類の AudioOS アーカイブを用意する。出力先は `target/v2/`。ソースや試験を変更したら再ビルドする。
+- `--boots` を省くと起動確認 1 回。判定には `--boots 3` を使う。起動前に `Image` と `initramfs.cpio.gz` のチェックサムを検証し、毎回新規の QEMU プロセスを起動する。仮想マシンには外部 NIC も永続ディスクも接続しない。
+- [ゲスト内の試験](../scripts/v2/guest.py)は配布アーカイブの実行ファイルを起動する。V1 の全件を通した後、仮想 USB の `hw:0,0` を開き、`/proc/asound` で実形式と RUNNING を確認。QMP で再生中の機器を取り外し、`failed=true` と停止を確認する。再接続後は停止状態を確認してから、もう一度指示して 2 秒分の無音 PCM を最後まで再生する。
+- 各 `target/v2/boot-N.log` に起動引数と結果が残る。順に `AUDIOOS_V1_PASS`、`AUDIOOS_UNPLUG`、`AUDIOOS_REPLUG`、`AUDIOOS_V2_PASS` が出て、3 回とも正常終了したら合格。失敗時は 0 以外で終了する。再実行で同番号のログが上書きされるので、比較時は先に保管する。
+- GitHub では [V2 ARM64 guest](https://github.com/apaapapapapa/audioos/actions/workflows/v2.yml) の「Run workflow」で再試験できる。`scripts/v2/` または V2 ワークフローの変更を main に反映したときも実行する。
+
+### V2 の試験記録　2026 年 12 月 31 日
+
+**V2-03／最終判定　合格。** [ae82226](https://github.com/apaapapapapa/audioos/commit/ae822260ae6279298a66705a96c24cbf244c9d05) で仮想乱数デバイスと起動時の進捗ログを追加した。両環境で独立起動 3 回すべてに成功。毎回、配布版サービスの起動、V1 の PCM 照合 30 件、異常系、仮想 USB の切断通知・停止と再接続後の再生完了を確認した。USB は単体モードの 48 kHz / 16 bit / 2 ch が対象。時間は QEMU 起動から検査と終了処理までの実経過時間。
+
+| 環境                                                                                                                       | 1 回目  | 2 回目  | 3 回目  | 判定     |
+| -------------------------------------------------------------------------------------------------------------------------- | ------- | ------- | ------- | -------- |
+| [GitHub Actions の起動ログ](https://github.com/apaapapapapa/audioos/actions/runs/52924525559/job/163852326547)・QEMU 8.2.2 | 12.3 秒 | 12.6 秒 | 12.5 秒 | 3/3 合格 |
+| 開発環境・QEMU 10.0.13                                                                                                     | 32.0 秒 | 37.6 秒 | 36.1 秒 | 3/3 合格 |
+
+同じ版の [Web・Rust の CI](https://github.com/apaapapapapa/audioos/actions/runs/52924525633) も成功。起動制限は 1 回 180 秒で据え置いた。初回のタイムアウトは再発していない。修正前の乱数初期化状態は不明で、原因は確定できない。
+
+#### 試験条件と変更点
+
+[初回実装 968970f](https://github.com/apaapapapapa/audioos/commit/968970fa7c4785d5125f7d90811ede6bf79bc31e) の設定は QEMU `virt`、Cortex-A72 × 1、RAM 1,024 MiB、Debian Linux `6.12.117+deb13-arm64`。カーネル引数は `console=ttyAMA0 panic=1 quiet`。TCG の単一スレッドで `-icount shift=1,sleep=off` を使う。
+
+- **V2-01／初期の切り分け**　2 vCPU、命令数による仮想時計の制御なしでは、再接続後の書き込みが一度 I/O エラーで停止した。別試行では完走しており、原因は未特定。CPU 数と仮想時計を同時に変更したため、どちらの効果かは判定しない。
+- **V2-02／環境確認**　QEMU 10.0.13 で再構築後の 3 回すべてに合格（起動から終了まで 41.2、42.6、38.4 秒）。各回で仮想 ALSA の V1 に合格し、QEMU USB Audio の 48 kHz / 16 bit / 2 ch（S16_LE）で切断通知・停止・再接続後の再生完了を確認した。[GitHub の初回試験](https://github.com/apaapapapapa/audioos/actions/runs/52923888093) では QEMU 8.2.2 でカーネル起動後に 180 秒の制限に達した。
+
+仮想 USB で確認した範囲は Linux の認識、再生状態と復旧動作まで。バイト一致を判定したのは仮想 ALSA のファイル出力。実時間での耐久性、Pi 5 の RP1、D-100 との互換性、アナログ出力と音質は未評価。V3 の Buildroot 専用イメージと systemd による自動起動も別試験とする。
 
 ## V1〜V5　機材を買う前の試験
 
@@ -88,4 +140,5 @@ V1〜V5 の合格後に P0 へ進む。仮想試験だけで USB の信号品質
 
 ### 更新履歴
 
+- 2026-12-31　V1 の不足 2 形式を追加し、両 CPU の結果を記録。V2 の汎用 ARM64 ゲストと USB 切断・再接続試験を追加し、2 環境の起動結果を記録した。
 - 2026-12-31　V1〜V5 を追加。P0 の USB 互換性確認後に Pi 5 の購入を判断する。V1 の既存 CI と仮想 ALSA 単体試験の結果を分けて記録した。

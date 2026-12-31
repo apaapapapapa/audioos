@@ -153,6 +153,15 @@ Vite+ で整形・Lint・型を確認し、Vitest で検索とキューの変換
 
 `check-packages.sh` は Linux、Python 3.10 以降、binutils、`systemd-analyze` を使います。ポート 8787 と 8788 を空けてください。3 種類のアーカイブを展開し、各サービス定義と依存関係を確認します。単体と Host・Target 分離で 44.1 / 16、48 / 16、96 / 24、192 / 24 と追加の 192 / 32（kHz / bit）を照合します。仮想 ALSA が受けた形式と PCM、一時停止・再開、非対応 WAV の拒否、出力先不通時の停止を検証します。実機の USB 伝送やアナログ出力は検証対象外です。
 
+### QEMU で ARM64 の再生環境を確認する（V2）
+
+[準備と判定方法](docs/d100-validation.md#v2-qemu)に従い、Linux で次を実行します。実機の音声デバイスを使わず、ゲスト内の V1 と仮想 USB の切断・再接続を試します。
+
+```sh
+bash scripts/v2/build.sh
+python3 scripts/v2/run.py --boots 3
+```
+
 ## バージョン管理
 
 [CI and release](.github/workflows/ci.yml) は Pull Request と `main` への push で Web と Rust の検証を並列実行します。`main` への push で両方が成功すると [semantic-release](release.config.mjs) が前回のタグ以降のコミットを解析します。

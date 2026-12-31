@@ -1,0 +1,129 @@
+AudioOS V5 / 2026-12-31 to 2027-01-01 JST / timed standalone playback
+V5-05..13. First series: docs/evidence/v5-2026-12-31.txt
+V5-05 production v1.0.2, test harness 1484ef75f5aa94dacc7d19249ceff5b1a23e410e. 80 ms only.
+V5-07..13 production v1.1.0 and test harness b520f74496f0f9d69609ea1fe5b765433e4a42a0.
+V5-12..13 use the packaged files from 077424b30359ae31ecaa6e0d709fce3abb9f1ba3.
+Inputs are synthetic PCM. All counts are measured using virtual output. No DAC, memory playback or hardware qualification.
+Raw numeric results below are selected fields from trial logs. CPU % of one core includes virtual output.
+Each comparison is 6 independent Host processes on one runner: 1A 1B 2B 2A 3A 3B, 1800 s per process.
+V5-05, V5-08 A = OS scheduling, B = playback thread pinned. V5-09 A = 80 ms, B = 500 ms, both unpinned.
+Each switch trial is 151 x 1 second. No times from different processes are added for the 8-hour gate.
+
+V5-05 / compare / Ubuntu 24.04 x86_64 7.0.0-1020-azure
+https://github.com/apaapapapapa/audioos/actions/runs/52967580934/job/163995370392
+Host SHA-256 82b94ed5d1bbbf027aa3903a858fc99217c0d5d70bc04f0da8f1c9d20869d7e7
+ALSA module SHA-256 90986e03c7c20c72e83c38d48b8556c07b766ff0d2cfa8e57922ed00706bc578
+step started_utc buffer_ms placement result wall_s monotonic_s tracks frames same_format_reopens rate_changes pcm_mismatches unexpected_stops shortages min_buffer_ns max_reopen_gap_ns samples service_p999_ns service_max_ns cpu_percent cpu_ticks ticks_per_s initial_rss_kib final_rss_kib peak_rss_kib vm_steal_ticks
+1A 2026-12-31T12:50:00.458160+00:00 80 default PASS 1800.034642252 1800.034639989 60 171045000 0 59 0 0 0 59398420 204201 89940 31774 63315 0.12889 232 100 3800 4488 4488 0
+1B 2026-12-31T13:20:00.563242+00:00 80 pinned PASS 1800.017338853 1800.017337006 60 171045000 0 59 0 0 0 57367276 619584 89940 28887 59942 0.10778 194 100 3944 4696 4696 0
+2B 2026-12-31T13:50:00.651007+00:00 80 pinned PASS 1800.051672398 1800.051670742 60 171045000 0 59 0 0 0 57541691 224901 89940 35520 107189 0.11166 201 100 3884 4636 4636 0
+2A 2026-12-31T14:20:00.772979+00:00 80 default PASS 1800.063799118 1800.063797682 60 171045000 0 59 0 0 0 58904629 229942 89940 22789 51920 0.12 216 100 3848 4536 4536 0
+3A 2026-12-31T14:50:00.907069+00:00 80 default PASS 1800.032731738 1800.032730139 60 171045000 0 59 0 0 0 59210265 621396 89940 29368 59942 0.11944 215 100 3932 4684 4684 0
+3B 2026-12-31T15:20:01.009802+00:00 80 pinned PASS 1800.040981057 1800.040979727 60 171045000 0 59 0 0 0 57503123 215175 89940 32179 71523 0.11 198 100 3856 4608 4608 0
+
+V5-07 / switch / Ubuntu 24.04 x86_64 7.0.0-1020-azure
+https://github.com/apaapapapapa/audioos/actions/runs/52971588514/job/164008639760
+Host SHA-256 92e93ec07719ba7b03f70a266032852bf52c4feb9eb1327eae43d44a8d529efb
+ALSA module SHA-256 b1fa3652a8769bacfcfc3042a9b20d5dde55cb5febce4ddc5cd50d385a796715
+step started_utc buffer_ms placement result wall_s monotonic_s tracks frames same_format_reopens rate_changes pcm_mismatches unexpected_stops shortages min_buffer_ns max_reopen_gap_ns samples service_p999_ns service_max_ns cpu_percent cpu_ticks ticks_per_s initial_rss_kib final_rss_kib peak_rss_kib vm_steal_ticks
+1A 2026-12-31T13:18:17.277669+00:00 500 default PASS 151.063602725 151.063600099 151 14055900 100 50 0 0 0 479508330 462128 7399 37683 54084 0.0993 15 100 3804 4496 4496 0
+
+V5-07 / switch / Ubuntu 24.04 aarch64 7.0.0-1020-azure
+https://github.com/apaapapapapa/audioos/actions/runs/52971588514/job/164008640118
+Host SHA-256 16f0ce4d2129738570c7358fd662247b1c3fb5057939fc537b0cc97c3b066b14
+ALSA module SHA-256 c2c7aae0152d4b5da72f52f6287237ee9f8478320036b6ced246f3e8e4b63304
+step started_utc buffer_ms placement result wall_s monotonic_s tracks frames same_format_reopens rate_changes pcm_mismatches unexpected_stops shortages min_buffer_ns max_reopen_gap_ns samples service_p999_ns service_max_ns cpu_percent cpu_ticks ticks_per_s initial_rss_kib final_rss_kib peak_rss_kib vm_steal_ticks
+1A 2026-12-31T13:18:25.969759+00:00 500 default PASS 151.1249952 151.124992128 151 14055900 100 50 0 0 0 477415757 439001 7399 34470 80595 0.09264 14 100 2972 3888 3888 0
+
+V5-07 / switch / Ubuntu 24.04 aarch64 7.0.0-1020-azure
+https://github.com/apaapapapapa/audioos/actions/runs/52971588514/job/164008640192
+Host SHA-256 16f0ce4d2129738570c7358fd662247b1c3fb5057939fc537b0cc97c3b066b14
+ALSA module SHA-256 c2c7aae0152d4b5da72f52f6287237ee9f8478320036b6ced246f3e8e4b63304
+step started_utc buffer_ms placement result wall_s monotonic_s tracks frames same_format_reopens rate_changes pcm_mismatches unexpected_stops shortages min_buffer_ns max_reopen_gap_ns samples service_p999_ns service_max_ns cpu_percent cpu_ticks ticks_per_s initial_rss_kib final_rss_kib peak_rss_kib vm_steal_ticks
+1A 2026-12-31T13:18:15.834776+00:00 80 default PASS 151.112855011 151.112852812 151 14055900 100 50 0 0 0 54741954 191596 7399 39833 66712 0.1125 17 100 2968 3884 3884 0
+
+V5-07 / switch / Ubuntu 24.04 x86_64 7.0.0-1020-azure
+https://github.com/apaapapapapa/audioos/actions/runs/52971588514/job/164008640221
+Host SHA-256 92e93ec07719ba7b03f70a266032852bf52c4feb9eb1327eae43d44a8d529efb
+ALSA module SHA-256 b1fa3652a8769bacfcfc3042a9b20d5dde55cb5febce4ddc5cd50d385a796715
+step started_utc buffer_ms placement result wall_s monotonic_s tracks frames same_format_reopens rate_changes pcm_mismatches unexpected_stops shortages min_buffer_ns max_reopen_gap_ns samples service_p999_ns service_max_ns cpu_percent cpu_ticks ticks_per_s initial_rss_kib final_rss_kib peak_rss_kib vm_steal_ticks
+1A 2026-12-31T13:18:23.775002+00:00 80 default PASS 151.043398087 151.043396233 151 14055900 100 50 0 0 0 59020295 220082 7399 41668 56306 0.21186 32 100 3732 4580 4580 0
+
+V5-08 / compare / Ubuntu 24.04 x86_64 7.0.0-1020-azure
+https://github.com/apaapapapapa/audioos/actions/runs/52971588514/job/164008640172
+Host SHA-256 92e93ec07719ba7b03f70a266032852bf52c4feb9eb1327eae43d44a8d529efb
+ALSA module SHA-256 b1fa3652a8769bacfcfc3042a9b20d5dde55cb5febce4ddc5cd50d385a796715
+step started_utc buffer_ms placement result wall_s monotonic_s tracks frames same_format_reopens rate_changes pcm_mismatches unexpected_stops shortages min_buffer_ns max_reopen_gap_ns samples service_p999_ns service_max_ns cpu_percent cpu_ticks ticks_per_s initial_rss_kib final_rss_kib peak_rss_kib vm_steal_ticks
+1A 2026-12-31T13:18:24.210271+00:00 500 default PASS 1800.034057058 1800.03405467 60 171045000 0 59 0 0 0 478873243 464906 89940 46990 115051 0.21777 392 100 3772 4592 4592 0
+1B 2026-12-31T13:48:24.319314+00:00 500 pinned PASS 1800.045849815 1800.045848018 60 171045000 0 59 0 0 0 476958021 463529 89940 47325 94263 0.20277 365 100 3804 4624 4624 0
+2B 2026-12-31T14:18:24.439229+00:00 500 pinned PASS 1800.060029106 1800.060027663 60 171045000 0 59 0 0 0 477296272 467634 89940 46165 111173 0.19833 357 100 3844 4664 4664 0
+2A 2026-12-31T14:48:24.573830+00:00 500 default PASS 1800.053527088 1800.053525455 60 171045000 0 59 0 0 0 478200267 450720 89940 48368 82583 0.21277 383 100 3860 4648 4648 0
+3A 2026-12-31T15:18:24.702290+00:00 500 default PASS 1800.065115908 1800.065113883 60 171045000 0 59 0 0 0 478720522 455603 89940 47211 86268 0.21166 381 100 3832 4524 4524 0
+3B 2026-12-31T15:48:24.841821+00:00 500 pinned PASS 1800.073854731 1800.073852667 60 171045000 0 59 0 0 0 477666917 476337 89940 44433 105138 0.1961 353 100 3800 4588 4588 0
+
+V5-09 / compare-buffer / Ubuntu 24.04 x86_64 7.0.0-1020-azure
+https://github.com/apaapapapapa/audioos/actions/runs/52971588514/job/164008640210
+Host SHA-256 92e93ec07719ba7b03f70a266032852bf52c4feb9eb1327eae43d44a8d529efb
+ALSA module SHA-256 b1fa3652a8769bacfcfc3042a9b20d5dde55cb5febce4ddc5cd50d385a796715
+step started_utc buffer_ms placement result wall_s monotonic_s tracks frames same_format_reopens rate_changes pcm_mismatches unexpected_stops shortages min_buffer_ns max_reopen_gap_ns samples service_p999_ns service_max_ns cpu_percent cpu_ticks ticks_per_s initial_rss_kib final_rss_kib peak_rss_kib vm_steal_ticks
+1A 2026-12-31T13:18:23.126878+00:00 80 default PASS 1800.02171798 1800.021715889 60 171045000 0 59 0 0 0 58489809 218421 89940 39435 80958 0.20722 373 100 3792 4544 4544 0
+1B 2026-12-31T13:48:23.222854+00:00 500 default PASS 1800.033534758 1800.033532867 60 171045000 0 59 0 0 0 478856759 1066467 89940 49706 81451 0.19444 350 100 3796 4616 4616 0
+2B 2026-12-31T14:18:23.330138+00:00 500 default PASS 1800.045948136 1800.045946593 60 171045000 0 59 0 0 0 478997343 751367 89940 53171 111378 0.20222 364 100 3840 4628 4628 0
+2A 2026-12-31T14:48:23.449167+00:00 80 default PASS 1800.01857928 1800.018577777 60 171045000 0 59 0 0 0 58597058 386472 89940 48052 92584 0.20333 366 100 3832 4520 4520 0
+3A 2026-12-31T15:18:23.540634+00:00 80 default PASS 1800.045853148 1800.045851232 60 171045000 0 59 0 0 0 58499501 427174 89940 41462 92121 0.195 351 100 3820 4636 4636 0
+3B 2026-12-31T15:48:23.659673+00:00 500 default PASS 1800.053579423 1800.053577959 60 171045000 0 59 0 0 0 478228489 556186 89940 42990 92013 0.19777 356 100 3840 4656 4656 0
+
+V5-06 / development Linux x86-64, kernel 6.18.64 / v1.0.2, 80 ms / repeat of V5-02
+FAIL after first 120 s segment, 5,292,000 frames matched, 4 underruns. Supervisor elapsed: 120.552 s.
+seq key rate bits frames start_ns end_ns min_buffer_ns shortages max_starvation_ns samples
+1 1 44100 16 5292000 2521832210996 2641885094858 0 4 22083176 5999
+frame stage late_ns service_ns compare_ns wait_ns
+548604 device-wait 22083176 31352 1783 101910448
+1209222 device-wait 13523736 34334 2118 93344457
+2334654 device-wait 17098373 30024 1807 96159725
+4891572 device-wait 79212 29773 1981 79018692
+
+V5-11 switch preflight on a new development VM, x86-64 / 80 ms
+Host SHA-256 8c345613bee0498a9cba54b1d261b4d30ef5b5107f6cae0ed9e3eb88ca949ffc
+ALSA module SHA-256 a3a5755f94d0e31a192b16574d814caedb96f5d6c27fb9d2d1a7dfa739a2b603
+step started_utc buffer_ms placement result wall_s monotonic_s tracks frames same_format_reopens rate_changes pcm_mismatches unexpected_stops shortages min_buffer_ns max_reopen_gap_ns samples service_p999_ns service_max_ns cpu_percent cpu_ticks ticks_per_s initial_rss_kib final_rss_kib peak_rss_kib vm_steal_ticks
+1A 2026-12-31T14:49:32.895663+00:00 80 default PASS 151.084540962 151.08452038 151 14055900 100 50 0 0 0 52347491 2034848 7399 214695 637615 0.23166 35 100 2576 2916 2916 18
+
+Endurance attempts on separate development VMs. Each ended without a complete result when the remote execution environment disconnected.
+These are verified prefixes only, not total time played. Unobserved intervals, full CPU/RSS and latency distributions are unknown.
+V5-10 / 2026-12-31 22:15 JST / 500 ms / 4 verified segments, 45,612,000 frames, 0 underflows through that checkpoint, minimum 349565634 ns.
+No full raw record for V5-10 survived the disconnect.
+
+V5-11 / started UTC 2026-12-31T14:52:06.154028+00:00 / 80 ms / 4 verified segments, 45612000 frames / INCOMPLETE
+Host SHA-256 8c345613bee0498a9cba54b1d261b4d30ef5b5107f6cae0ed9e3eb88ca949ffc
+ALSA module SHA-256 a3a5755f94d0e31a192b16574d814caedb96f5d6c27fb9d2d1a7dfa739a2b603
+seq key rate bits frames start_ns end_ns min_buffer_ns shortages max_starvation_ns samples actual_buffer_ms
+1 1 44100 16 5292000 368432693172 488432797804 56086738 0 0 5999 80
+2 2 48000 16 5760000 488433115504 608433211022 56986680 0 0 5999 80
+3 3 96000 24 11520000 608433966786 728434087136 57583473 0 0 5999 80
+4 4 192000 24 23040000 728435443349 848435543704 56826194 0 0 5999 80
+
+V5-12 / started UTC 2026-12-31T15:22:14.364728+00:00 / 500 ms / 4 verified segments, 45612000 frames / INCOMPLETE
+Host SHA-256 92e93ec07719ba7b03f70a266032852bf52c4feb9eb1327eae43d44a8d529efb
+ALSA module SHA-256 b1fa3652a8769bacfcfc3042a9b20d5dde55cb5febce4ddc5cd50d385a796715
+seq key rate bits frames start_ns end_ns min_buffer_ns shortages max_starvation_ns samples actual_buffer_ms
+1 1 44100 16 5292000 281394138198 401394323580 463525997 0 0 5999 500
+2 2 48000 16 5760000 401395084074 521395241877 471212336 0 0 5999 500
+3 3 96000 24 11520000 521396998645 641397124760 445723545 0 0 5999 500
+4 4 192000 24 23040000 641399774609 761399885290 455675005 0 0 5999 500
+
+V5-13 / started UTC 2026-12-31T15:53:12.287153+00:00 / 500 ms / 6 verified segments, 56664000 frames / INCOMPLETE
+Host SHA-256 92e93ec07719ba7b03f70a266032852bf52c4feb9eb1327eae43d44a8d529efb
+ALSA module SHA-256 b1fa3652a8769bacfcfc3042a9b20d5dde55cb5febce4ddc5cd50d385a796715
+seq key rate bits frames start_ns end_ns min_buffer_ns shortages max_starvation_ns samples actual_buffer_ms
+1 1 44100 16 5292000 206119138149 326119284817 438273206 0 0 5999 500
+2 2 48000 16 5760000 326124592304 446124790316 342865053 0 0 5999 500
+3 3 96000 24 11520000 446126695465 566126833222 419041274 0 0 5999 500
+4 4 192000 24 23040000 566129958311 686130073985 404439678 0 0 5999 500
+5 1 44100 16 5292000 686133590606 806133738424 422422236 0 0 5999 500
+6 2 48000 16 5760000 806134277458 926134815985 422284324 0 0 5999 500
+
+Portable kit: https://github.com/apaapapapapa/audioos/actions/runs/52987918683
+Each architecture: two smoke runs, 4 seconds and 380100 frames each, 80 and 500 ms, both passed. ZIP integrity and fields verified.
+X64 ZIP SHA-256 c3d7a957b57932e0d0ce80d8a3d5e7f609be3270077ebc2b1b2d91ee648ad862
+ARM64 ZIP SHA-256 b4d8840d7ec5e06829d1c616047acd31e6175df356ebf0d0c91f3e11039568de

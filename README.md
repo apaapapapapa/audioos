@@ -198,6 +198,8 @@ python3 -B scripts/v5/run.py switch
 
 [GitHub Actions](.github/workflows/v5.yml) は両バッファ設定の切替試験と、CPU 配置、出力バッファ長を個別に変える比較を実行します。8 時間試験は連続稼働できる Linux で `python3 -B scripts/v5/run.py endurance` を実行します。500 ms の検証時は末尾に `--buffer-ms 500` を付けます。短時間の結果だけで V5 を合格にはしません。
 
+ビルドを省く場合は [Linux 向けの試験一式](https://github.com/apaapapapapa/audioos/actions/runs/52987918683) から x86-64 版または ARM64 版を取得し、展開先で `python3 run-v5.py` を実行します。[実行条件と結果 ZIP の確認方法](scripts/v5-kit/README.md)を参照してください。
+
 ## バージョン管理
 
 [CI and release](.github/workflows/ci.yml) は Pull Request と `main` への push で Web と Rust の検証を並列実行します。`main` への push で両方が成功すると [semantic-release](release.config.mjs) が前回のタグ以降のコミットを解析します。

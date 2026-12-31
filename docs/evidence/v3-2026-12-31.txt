@@ -1,0 +1,169 @@
+AudioOS V3 / 2026-12-31 JST / ARM64 QEMU virt / f39b1a5d2b2ab29706a703689988c1fc10862050
+Serial markers, checksums and measured times. Terminal control bytes and machine identifiers omitted.
+Each role starts a separate guest. The ALSA file sink captures stereo PCM. USB check = enumeration.
+
+GitHub Actions / https://github.com/apaapapapapa/audioos/actions/runs/52928165427
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+
+baseline/SHA256SUMS
+70a117cc9b0affd970ec04e74a36fdbfd9ce976556ba17066cc2c54da0d7499c  Image
+97c79522d1baffe23cc3f8cdb859942b6694190c550e9550dedb4c41d6bda475  host.ext4
+e8b7f9995bdc1c710047407ff21c8b676d0ca6e0a600b9f95dbd719084bdb862  target.ext4
+e2589f8121dbfda9c87ac00da416688830ad399dc53b9aea29f11eb9cc77e6b9  linux.config
+c53b82d5f333d666950153cc23a2c00e8241a297cf2cbffa89e2961255171dd8  buildroot.config
+
+candidate/SHA256SUMS
+e230f1bb8112e93017ef969dc76bd080e9b8083e1d0b86fe3f512e54c1dfd32a  Image
+d692e872c0468d3eaf6a721f025bdec1a55efd3cfcee3406123e7034dbb368b8  host.ext4
+2a94e1164787cab3ece97372441e3a31d73463ebc383404b0938dd0545ee8cc7  target.ext4
+e2589f8121dbfda9c87ac00da416688830ad399dc53b9aea29f11eb9cc77e6b9  linux.config
+c53b82d5f333d666950153cc23a2c00e8241a297cf2cbffa89e2961255171dd8  buildroot.config
+
+phase=baseline image=baseline role=host
+V3_BOOT baseline host systemd USB-Audio
+V3_PCM 44100 S16_LE 2 32771 identical
+V3_PCM 48000 S16_LE 2 32771 identical
+V3_PCM 96000 S24_3LE 2 32771 identical
+V3_PCM 192000 S24_3LE 2 32771 identical
+V3_PCM 192000 S32_LE 2 32771 identical
+V3_PASS baseline host
+V3_SERVICE host active restarts=0
+PASS baseline/host 13.8s
+
+phase=baseline image=baseline role=target
+V3_BOOT baseline target systemd USB-Audio
+V3_PCM 44100 S16_LE 2 32771 identical
+V3_PCM 48000 S16_LE 2 32771 identical
+V3_PCM 96000 S24_3LE 2 32771 identical
+V3_PCM 192000 S24_3LE 2 32771 identical
+V3_PCM 192000 S32_LE 2 32771 identical
+V3_PASS baseline target
+V3_SERVICE target active restarts=0
+PASS baseline/target 13.7s
+
+phase=candidate image=candidate role=host
+V3_BOOT candidate host systemd USB-Audio
+V3_PCM 44100 S16_LE 2 32771 identical
+V3_PCM 48000 S16_LE 2 32771 identical
+V3_PCM 96000 S24_3LE 2 32771 identical
+V3_PCM 192000 S24_3LE 2 32771 identical
+V3_PCM 192000 S32_LE 2 32771 identical
+V3_PASS candidate host
+V3_SERVICE host active restarts=0
+PASS candidate/host 13.9s
+
+phase=candidate image=candidate role=target
+V3_BOOT candidate target systemd USB-Audio
+V3_PCM 44100 S16_LE 2 32771 identical
+V3_PCM 48000 S16_LE 2 32771 identical
+V3_PCM 96000 S24_3LE 2 32771 identical
+V3_PCM 192000 S24_3LE 2 32771 identical
+V3_PCM 192000 S32_LE 2 32771 identical
+V3_PASS candidate target
+V3_SERVICE target active restarts=0
+PASS candidate/target 13.4s
+
+phase=rollback image=baseline role=host
+V3_BOOT baseline host systemd USB-Audio
+V3_PCM 44100 S16_LE 2 32771 identical
+V3_PCM 48000 S16_LE 2 32771 identical
+V3_PCM 96000 S24_3LE 2 32771 identical
+V3_PCM 192000 S24_3LE 2 32771 identical
+V3_PCM 192000 S32_LE 2 32771 identical
+V3_PASS baseline host
+V3_SERVICE host active restarts=0
+PASS rollback/host 13.6s
+
+phase=rollback image=baseline role=target
+V3_BOOT baseline target systemd USB-Audio
+V3_PCM 44100 S16_LE 2 32771 identical
+V3_PCM 48000 S16_LE 2 32771 identical
+V3_PCM 96000 S24_3LE 2 32771 identical
+V3_PCM 192000 S24_3LE 2 32771 identical
+V3_PCM 192000 S32_LE 2 32771 identical
+V3_PASS baseline target
+V3_SERVICE target active restarts=0
+PASS rollback/target 13.4s
+
+Development VM / baseline OS ac6ec81 with f39b1a5 role overlays / candidate from CI
+QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+
+baseline/SHA256SUMS
+3dd4e284800a0f9ddcce993ae5b99409f4e61df466443907b1d88e1402783ed9  Image
+63ed4271e3971c8da124d53ec6696ca474eb9adcc3e7de76a23a2ac91ec5937f  host.ext4
+4568417b8bc53c72bb549bf6931240d521a50f2c2e13e6c606d399d6b2f0ce6c  target.ext4
+e2589f8121dbfda9c87ac00da416688830ad399dc53b9aea29f11eb9cc77e6b9  linux.config
+0de1fd86e4b163b7d2af841507530cb520e04e32970bc67e04358836e5ebbe58  buildroot.config
+
+candidate/SHA256SUMS
+e230f1bb8112e93017ef969dc76bd080e9b8083e1d0b86fe3f512e54c1dfd32a  Image
+d692e872c0468d3eaf6a721f025bdec1a55efd3cfcee3406123e7034dbb368b8  host.ext4
+2a94e1164787cab3ece97372441e3a31d73463ebc383404b0938dd0545ee8cc7  target.ext4
+e2589f8121dbfda9c87ac00da416688830ad399dc53b9aea29f11eb9cc77e6b9  linux.config
+c53b82d5f333d666950153cc23a2c00e8241a297cf2cbffa89e2961255171dd8  buildroot.config
+
+phase=baseline image=baseline role=host
+V3_BOOT baseline host systemd USB-Audio
+V3_PCM 44100 S16_LE 2 32771 identical
+V3_PCM 48000 S16_LE 2 32771 identical
+V3_PCM 96000 S24_3LE 2 32771 identical
+V3_PCM 192000 S24_3LE 2 32771 identical
+V3_PCM 192000 S32_LE 2 32771 identical
+V3_PASS baseline host
+V3_SERVICE host active restarts=0
+PASS baseline/host 59.3s
+
+phase=baseline image=baseline role=target
+V3_BOOT baseline target systemd USB-Audio
+V3_PCM 44100 S16_LE 2 32771 identical
+V3_PCM 48000 S16_LE 2 32771 identical
+V3_PCM 96000 S24_3LE 2 32771 identical
+V3_PCM 192000 S24_3LE 2 32771 identical
+V3_PCM 192000 S32_LE 2 32771 identical
+V3_PASS baseline target
+V3_SERVICE target active restarts=0
+PASS baseline/target 69.1s
+
+phase=candidate image=candidate role=host
+V3_BOOT candidate host systemd USB-Audio
+V3_PCM 44100 S16_LE 2 32771 identical
+V3_PCM 48000 S16_LE 2 32771 identical
+V3_PCM 96000 S24_3LE 2 32771 identical
+V3_PCM 192000 S24_3LE 2 32771 identical
+V3_PCM 192000 S32_LE 2 32771 identical
+V3_PASS candidate host
+V3_SERVICE host active restarts=0
+PASS candidate/host 37.2s
+
+phase=candidate image=candidate role=target
+V3_BOOT candidate target systemd USB-Audio
+V3_PCM 44100 S16_LE 2 32771 identical
+V3_PCM 48000 S16_LE 2 32771 identical
+V3_PCM 96000 S24_3LE 2 32771 identical
+V3_PCM 192000 S24_3LE 2 32771 identical
+V3_PCM 192000 S32_LE 2 32771 identical
+V3_PASS candidate target
+V3_SERVICE target active restarts=0
+PASS candidate/target 55.3s
+
+phase=rollback image=baseline role=host
+V3_BOOT baseline host systemd USB-Audio
+V3_PCM 44100 S16_LE 2 32771 identical
+V3_PCM 48000 S16_LE 2 32771 identical
+V3_PCM 96000 S24_3LE 2 32771 identical
+V3_PCM 192000 S24_3LE 2 32771 identical
+V3_PCM 192000 S32_LE 2 32771 identical
+V3_PASS baseline host
+V3_SERVICE host active restarts=0
+PASS rollback/host 38.3s
+
+phase=rollback image=baseline role=target
+V3_BOOT baseline target systemd USB-Audio
+V3_PCM 44100 S16_LE 2 32771 identical
+V3_PCM 48000 S16_LE 2 32771 identical
+V3_PCM 96000 S24_3LE 2 32771 identical
+V3_PCM 192000 S24_3LE 2 32771 identical
+V3_PCM 192000 S32_LE 2 32771 identical
+V3_PASS baseline target
+V3_SERVICE target active restarts=0
+PASS rollback/target 41.2s

@@ -14,7 +14,7 @@ iPad の Web アプリから操作する Linux 向けネットワークトラン
 - ローカルの RIFF WAV、非圧縮の整数 PCM（形式タグ 1）、ステレオ、16 / 24 / 32 bit、8〜768 kHz に対応します。24 bit は 3 バイト詰めです。指定した機器で元のフォーマットをそのまま再生できる必要があります。
 - 出力には [ALSA の hw デバイス](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm_plugins.html) を指定します。サンプルレート変換、ビット深度の変換、音量調整、ミキシングは行いません。再生前にアンプ側で音量を確認してください。
 - 再生、一時停止、再開、停止、曲送りに対応します。一時停止では送信済みのフレームを再生し終えてから止まります。曲ごとに出力を開き直すため、ギャップレス再生には未対応です。
-- FLAC、DSD、WAVE_FORMAT_EXTENSIBLE、NAS の自動探索は未実装です。配布用アーカイブは既存の Linux に組み込む実行ファイルと設定です。起動可能な OS イメージは含みません。
+- FLAC、DSD、WAVE_FORMAT_EXTENSIBLE、NAS の自動探索は未実装です。配布用アーカイブは既存の Linux に組み込む実行ファイルと設定です。[V3 の QEMU 用イメージ](docs/d100-validation.md#v3-buildroot)は検証用に別途ビルドします。
 
 ## 開発環境
 
@@ -161,6 +161,10 @@ Vite+ で整形・Lint・型を確認し、Vitest で検索とキューの変換
 bash scripts/v2/build.sh
 python3 scripts/v2/run.py --boots 3
 ```
+
+### Buildroot で Host・Target の起動と復旧を確認する（V3）
+
+[ビルド手順と判定方法](docs/d100-validation.md#v3-buildroot)に従い、ARM64 の Linux と各役割の ext4 を作ります。基準版、新版、保存した基準版の順に計 6 回起動し、systemd の自動起動と仮想 ALSA の PCM を照合します。[GitHub Actions](.github/workflows/v3.yml) でも実行できます。ゲストは検査後に自動終了します。Pi 5 への書き込みや実機 DAC の再生には使えません。
 
 ## バージョン管理
 

@@ -1,6 +1,6 @@
 # D-100 用 USB トランスポートの試作・評価計画
 
-**V1 と V2 に合格。次は V3 の Buildroot 試作。** V3〜V5 と P0〜P5 は未評価。仮想試験 V1〜V5 の追加機材費は 0 円。P0 で手持ちの PC と LUXMAN D-100 CENTENNIAL を USB 直結し、Linux で再生できる形式と測定の基準を確認してから Raspberry Pi 5 を発注する。
+**V1〜V3 に合格。次は V4 の通信障害と操作画面の試験。** V4・V5 と P0〜P5 は未評価。仮想試験 V1〜V5 の追加機材費は 0 円。P0 で手持ちの PC と LUXMAN D-100 CENTENNIAL を USB 直結し、Linux で再生できる形式と測定の基準を確認してから Raspberry Pi 5 を発注する。
 
 ## V1-02　2026 年 12 月 31 日の再生試験
 
@@ -71,7 +71,58 @@ python3 scripts/v2/run.py --boots 3
 - **V2-01／初期の切り分け**　2 vCPU、命令数による仮想時計の制御なしでは、再接続後の書き込みが一度 I/O エラーで停止した。別試行では完走しており、原因は未特定。CPU 数と仮想時計を同時に変更したため、どちらの効果かは判定しない。
 - **V2-02／環境確認**　QEMU 10.0.13 で再構築後の 3 回すべてに合格（起動から終了まで 41.2、42.6、38.4 秒）。各回で仮想 ALSA の V1 に合格し、QEMU USB Audio の 48 kHz / 16 bit / 2 ch（S16_LE）で切断通知・停止・再接続後の再生完了を確認した。[GitHub の初回試験](https://github.com/apaapapapapa/audioos/actions/runs/52923888093) では QEMU 8.2.2 でカーネル起動後に 180 秒の制限に達した。
 
-仮想 USB で確認した範囲は Linux の認識、再生状態と復旧動作まで。バイト一致を判定したのは仮想 ALSA のファイル出力。実時間での耐久性、Pi 5 の RP1、D-100 との互換性、アナログ出力と音質は未評価。V3 の Buildroot 専用イメージと systemd による自動起動も別試験とする。
+仮想 USB で確認した範囲は Linux の認識、再生状態と復旧動作まで。バイト一致を判定したのは仮想 ALSA のファイル出力。実時間での耐久性、Pi 5 の RP1、D-100 との互換性、アナログ出力と音質は未評価。Buildroot 専用イメージと systemd による自動起動は V3 で扱う。
+
+## V3 Buildroot
+
+[専用ワークフロー](../.github/workflows/v3.yml)で、ARM64 の Host 用・Target 用イメージを作り、基準版 → 新版 → 保存済みの基準版の順で試す。各版のカーネルとルートファイルシステムは別々の空のビルド先で作る。2 役を同時に動かすネットワーク試験は V4 で扱う。
+
+### 再現手順
+
+x86-64 の Ubuntu 24.04 で rustup を導入し、空白を含まない Linux ファイルシステム上のパスにチェックアウトする。ビルドと起動は一般ユーザーで行う。以前の `target/v3/` があれば先に別名で保管する。既存のイメージを上書きする操作は含めていない。
+
+```sh
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends \
+  build-essential bc bison ca-certificates cmake cpio curl file flex gawk libssl-dev \
+  rsync unzip wget xz-utils python3 fakeroot e2fsprogs gcc-aarch64-linux-gnu \
+  libc6-dev-arm64-cross pkg-config qemu-system-arm
+rustup target add aarch64-unknown-linux-gnu
+python3 -B scripts/v3/test_run.py
+
+bash scripts/v3/base.sh
+bash scripts/v3/images.sh baseline
+mv target/v3/base target/v3/base-A
+
+bash scripts/v3/base.sh
+bash scripts/v3/images.sh candidate
+python3 scripts/v3/run.py
+```
+
+- [OS のビルド](../scripts/v3/base.sh)は Buildroot 2026.11 の配布ファイルと取得したソースのハッシュを検証する。[Buildroot 設定](../scripts/v3/audioos_defconfig)と[カーネル設定](../scripts/v3/linux.config)から Linux 6.18.7、systemd、ALSA を用意する。USB Audio、xHCI、virtio のブロックデバイスと乱数デバイス、ext4 は組み込み必須。再ビルド時に再利用するのはソースのダウンロードキャッシュ。並列数は `JOBS` で指定できる。
+- [イメージ作成](../scripts/v3/images.sh)は版ごとに空の Cargo 出力先を使い、[既存の配布手順](../scripts/package-os.sh)で両アーカイブを作る。クロスリンクに使う ALSA は V2 の SHA-256 一覧に固定し、ゲスト内では Buildroot のライブラリを使う。[ルートファイルシステム作成処理](../scripts/v3/rootfs.sh)が 128 MiB の ext4 に役割ごとの実行ファイル、配布用サービス、試験設定を入れる。
+- [Host](../scripts/v3/host.env) は単体モードでローカル WAV を再生する。[Target](../scripts/v3/target.env) はゲスト内のループバックから実際の送信処理で渡された PCM を受け取る。各ゲストで該当役割のサービスだけを有効化する。[検査用ユニット](../scripts/v3/audioos-v3@.service)はサービスを起動せず、自動起動済み・有効・再起動 0 回を検査し、試験後に電源を切る。
+- 初回の復旧用に、同一コミットから仮想 ALSA カード名の異なる 2 版を作る。基準版 A は `hw:V3A,0`、新版 B は `hw:V3B,0`。これは試験用の設定変更で、過去の正式リリースとの移行試験は含まない。起動時に外部 NIC と実音声出力を無効化し、ディスクの書き込みは一時領域に隔離する。
+- [ゲスト内の照合](../scripts/v3/check.rs)は PID 1 が systemd であることと仮想 USB Audio の認識を確認する。V1 の整数 PCM を各 32,771 フレーム使い、仮想 ALSA が実際に開いたレート・形式・チャンネル数、全バイトを確認する。仮想 USB に対する再生中の抜き差しは V2 の試験。
+- [起動と復旧](../scripts/v3/run.py)は、`target/v3/{baseline,candidate}/` に保存した `Image`、`host.ext4`、`target.ext4` と展開済み設定 2 点の SHA-256 を起動前後に照合する。各回の上限は 180 秒。復旧時には保存した A のカーネルとディスクをそのまま選び直し、初回のハッシュと比較する。全 6 起動と 30 件の照合に成功した場合だけ合格とする。
+- 起動引数、識別情報とシリアル出力は `target/v3/logs/` に残る。GitHub Actions では `baseline` と `candidate` の成果物を 3 日、`boot-logs` を 30 日保存する。両版の成果物を同名の各ディレクトリに展開すれば、再ビルドせずに最後のコマンドを実行できる。再実行では同名のログが更新される。
+
+### V3 の試験記録　2026 年 12 月 31 日
+
+**V3-01／基準版の予備試験**　[ac6ec81 で作った OS](https://github.com/apaapapapapa/audioos/actions/runs/52927119192/job/163860785998) と [f39b1a5 の組み込み処理](https://github.com/apaapapapapa/audioos/tree/f39b1a5d2b2ab29706a703689988c1fc10862050/scripts/v3) を使用。手元の QEMU 10.0.13 では Host 47.3 秒、Target 49.5 秒で検査と終了まで完了した。各 5 形式が一致し、サービス再起動は 0 回。以下の最終判定の件数には含めない。
+
+**誤判定の検査**　Host ディスクのコピーで 96 kHz / 24 bit の比較用 PCM の先頭を `03` から `02` に変え、コピー用のハッシュを再作成した。44.1 / 16 と 48 / 16 は一致し、96 / 24 で `PCM mismatch at 96000/24, 196626 bytes` を検出して不合格になった。元のディスクと設定はハッシュを再照合した。別途、[判定テスト](../scripts/v3/test_run.py)で一覧の欠落、イメージ差し替え、異なる役割や版のログ、不正なフレーム数、再起動を拒否することを確認した。
+
+**V3-02／最終判定　合格。** [f39b1a5 の V3 試験](https://github.com/apaapapapapa/audioos/actions/runs/52928165427)で、[基準版 A](https://github.com/apaapapapapa/audioos/actions/runs/52928165427/job/163864206808)と[新版 B](https://github.com/apaapapapapa/audioos/actions/runs/52928165427/job/163864207131)をそれぞれ別の Ubuntu 24.04 ランナーでビルドした。開発環境では V3-01 の A を保存し、CI の B を適用した。復旧時はそれぞれ最初の A と同一のカーネルとディスクを再選択した。両環境の[起動ログ抜粋と SHA-256](evidence/v3-2026-12-31.txt)を保存した。
+
+表は各回の Host ／ Target の実経過秒数。検査と電源断を含む。QEMU の `virt`、Cortex-A72 × 1、TCG、RAM 1,024 MiB、`console=ttyAMA0 root=/dev/vda rootwait rw panic=1 quiet systemd.show_status=no` を使用した。
+
+| 環境                                                                                                            |     基準版 A |       新版 B |       復旧 A | PCM 一致 |
+| --------------------------------------------------------------------------------------------------------------- | -----------: | -----------: | -----------: | -------: |
+| [GitHub Actions](https://github.com/apaapapapapa/audioos/actions/runs/52928165427/job/163873810966)・QEMU 8.2.2 | 13.8 ／ 13.7 | 13.9 ／ 13.4 | 13.6 ／ 13.4 |  30 / 30 |
+| 開発環境・QEMU 10.0.13                                                                                          | 59.3 ／ 69.1 | 37.2 ／ 55.3 | 38.3 ／ 41.2 |  30 / 30 |
+
+各環境で自動起動 6 / 6、サービス再起動 0 回。常用 24 件と追加の 192 kHz / 32 bit 6 件がすべて一致した。2 環境で計 12 起動、60 件の照合に合格。ハッシュは保存したイメージの同一性を検査したもので、再ビルド間のバイナリ一致は判定していない。[通常の CI](https://github.com/apaapapapapa/audioos/actions/runs/52928165430) も成功した。Pi 5 と D-100 の実機、音質、実機の更新失敗からの自動復旧は未評価。
 
 ## V1〜V5　機材を買う前の試験
 
@@ -140,5 +191,6 @@ V1〜V5 の合格後に P0 へ進む。仮想試験だけで USB の信号品質
 
 ### 更新履歴
 
+- 2026-12-31　V3 で Buildroot の Host・Target 用イメージを作成。2 環境で自動起動、PCM 一致、旧版への復旧を確認した。次は V4。
 - 2026-12-31　V1 の不足 2 形式を追加し、両 CPU の結果を記録。V2 の汎用 ARM64 ゲストと USB 切断・再接続試験を追加し、2 環境の起動結果を記録した。
 - 2026-12-31　V1〜V5 を追加。P0 の USB 互換性確認後に Pi 5 の購入を判断する。V1 の既存 CI と仮想 ALSA 単体試験の結果を分けて記録した。

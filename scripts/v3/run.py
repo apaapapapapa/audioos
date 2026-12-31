@@ -31,7 +31,10 @@ def check_serial(serial, release, role):
         f"V3_PASS {release} {role}",
         f"V3_SERVICE {role} active restarts=0",
     ]
-    observed = [line.strip() for line in serial.splitlines() if line.strip().startswith("V3_")]
+    # The serial getty can print its prompt without a newline just before
+    # a service marker. Strip only that literal prefix, then compare exactly.
+    lines = (line.strip().removeprefix("audioos-v3 login: ") for line in serial.splitlines())
+    observed = [line for line in lines if line.startswith("V3_")]
     if observed != required or "Kernel panic" in serial:
         raise ValueError(f"Wrong boot, playback or service state for {release}/{role}: {observed}")
 

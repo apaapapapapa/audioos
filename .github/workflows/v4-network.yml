@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/v4-network.yml"
+      - "audio-output/src/wire.rs"
+      - "host-os/runtime/src/playback.rs"
       - "scripts/v4/network.py"
       - "scripts/v4/failure.py"
       - "scripts/v4/rig.py"
@@ -17,12 +19,16 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
+        runner: [ubuntu-24.04]
         condition: [delay, clock, loss, target, source]
+        include:
+          - runner: ubuntu-24.04-arm
+            condition: clock
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

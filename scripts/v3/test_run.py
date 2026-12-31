@@ -43,7 +43,17 @@ V3_PASS baseline host
 V3_SERVICE host active restarts=0
 """
         run.check_serial(serial, "baseline", "host")
+        for marker in ("V3_PCM 48000", "V3_SERVICE"):
+            prompted = serial.replace(marker, "audioos-v3 login: " + marker)
+            run.check_serial(prompted, "baseline", "host")
+            for invalid in (
+                prompted.replace("restarts=0", "restarts=1"),
+                prompted.replace("audioos-v3 login: ", "unknown prefix "),
+            ):
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    run.check_serial(invalid, "baseline", "host")
         for changed in (
+            serial + "audioos-v3 login: V3_PASS baseline host\n",
             serial.replace("baseline", "candidate"),
             serial.replace("host", "target"),
             serial.replace("S24_3LE", "S24_LE"),

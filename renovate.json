@@ -15,18 +15,12 @@
   "rebaseWhen": "auto",
   "packageRules": [
     {
-      "description": "Automatically merge patch updates after CI passes",
+      "description": "Automatically merge major, minor and patch updates after CI passes",
       "matchUpdateTypes": [
+        "major",
+        "minor",
         "patch"
       ],
-      "automerge": true
-    },
-    {
-      "description": "Automatically merge minor updates for stable versions after CI passes",
-      "matchUpdateTypes": [
-        "minor"
-      ],
-      "matchCurrentVersion": "/^v?[1-9][0-9]*\\./",
       "automerge": true
     }
   ]

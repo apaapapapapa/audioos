@@ -176,6 +176,18 @@ python3 scripts/v2/run.py --boots 3
 
 [再現手順と実測値](docs/d100-validation.md#v4-lan)には、すべての PCM が届いたかに加え、遅延や損失を加えた 5 分間の進み方を記録しています。追加の `clock` 試験では 16 KiB の FIFO から 10 ms ごとに 480 フレームを読み、供給不足を検出します。
 
+### 単体構成で実時間の耐久性を確認する（V5）
+
+[試験手順と実測値](docs/d100-validation.md#v5-standalone)に従い、Linux 上の配布用 Host を仮想 ALSA に接続します。次のコマンドで、常用 4 形式の PCM を実時間で照合し、同形式の再オープン 100 回と異レート切替 50 回を試します。実機の DAC は使いません。
+
+```sh
+bash scripts/v5/build.sh
+python3 -B scripts/v5/test_run.py
+python3 -B scripts/v5/run.py switch
+```
+
+[GitHub Actions](.github/workflows/v5.yml) は切替試験と CPU 配置の比較を実行します。8 時間試験は連続稼働できる Linux で `python3 -B scripts/v5/run.py endurance` を実行します。短時間の結果だけで V5 を合格にはしません。
+
 ## バージョン管理
 
 [CI and release](.github/workflows/ci.yml) は Pull Request と `main` への push で Web と Rust の検証を並列実行します。`main` への push で両方が成功すると [semantic-release](release.config.mjs) が前回のタグ以降のコミットを解析します。

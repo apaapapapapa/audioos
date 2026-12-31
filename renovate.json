@@ -1,0 +1,33 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    "security:minimumReleaseAgeNpm"
+  ],
+  "timezone": "Asia/Tokyo",
+  "semanticCommits": "enabled",
+  "automerge": false,
+  "automergeType": "pr",
+  "platformAutomerge": false,
+  "automergeStrategy": "squash",
+  "ignoreTests": false,
+  "rebaseWhen": "auto",
+  "packageRules": [
+    {
+      "description": "Automatically merge patch updates after CI passes",
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Automatically merge minor updates for stable versions after CI passes",
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "matchCurrentVersion": "/^v?[1-9][0-9]*\\./",
+      "automerge": true
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+name: V5 timed standalone playback
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/v5.yml"
+      - "scripts/v5/**"
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: ${{ matrix.case }} on ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            case: switch
+            minutes: 15
+          - runner: ubuntu-24.04-arm
+            case: switch
+            minutes: 15
+          - runner: ubuntu-24.04
+            case: compare
+            minutes: 220
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.minutes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build packaged Host and isolated ALSA output
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+          bash scripts/v5/build.sh
+          python3 -B scripts/v5/test_run.py
+      - name: Measure timed playback
+        run: python3 -B scripts/v5/run.py ${{ matrix.case }} --out target/v5/results
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: v5-${{ matrix.case }}-${{ matrix.runner }}
+          path: |
+            target/v5/results/**/*.json
+            target/v5/results/**/*.txt
+            target/v5/results/**/*.bin
+            target/v5/results/**/*.log
+          if-no-files-found: warn
+          retention-days: 30

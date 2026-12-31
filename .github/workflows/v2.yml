@@ -1,0 +1,31 @@
+name: V2 ARM64 guest
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/v2.yml"
+      - "scripts/v2/**"
+
+permissions:
+  contents: read
+
+jobs:
+  qemu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the cross compiler and system emulator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-system-arm cpio kmod xz-utils pkg-config
+          rustup target add aarch64-unknown-linux-gnu
+      - name: Build the packaged services and the disposable guest
+        run: bash scripts/v2/build.sh
+      - name: Cold boot three times and verify PCM and USB recovery
+        run: python3 scripts/v2/run.py --boots 3

@@ -1,0 +1,19 @@
+#!/bin/busybox sh
+set -eu
+export PATH=/usr/bin
+busybox mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+busybox mount -t proc proc /proc
+busybox mount -t sysfs sysfs /sys
+busybox ip link set lo up
+while read -r module; do
+    busybox insmod "$module"
+done < /modules/order
+busybox uname -a
+busybox cat /proc/cmdline
+if python3.13 -B -u -X utf8 /test/guest.py; then
+    echo AUDIOOS_V2_PASS
+else
+    echo AUDIOOS_V2_FAIL
+fi
+busybox poweroff -f

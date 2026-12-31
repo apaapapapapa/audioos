@@ -50,6 +50,10 @@ def run(condition):
                     state = api()
                     require(state["playing"] and not state["failed"], state)
                 elapsed = time.monotonic() - started
+                state = api()
+                pcm_ms = sink.size * 1000 // BPS
+                require(abs(state["elapsedMs"] - pcm_ms) <= 1000, f"Host {state}, PCM {pcm_ms}ms")
+                print(f"After impairment window: Host={state['elapsedMs']}ms PCM={pcm_ms}ms")
                 end = stats()
                 packets = end["packets"] - before["packets"]
                 lost = end["drops"] - before["drops"]

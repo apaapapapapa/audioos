@@ -87,8 +87,8 @@ def service(command):
         proc.stdout.close()
 
 
-def host(paths):
-    return service(["env", "AUDIOOS_MODE=host-only", f"AUDIOOS_TARGET_ADDR={SINK}:8788",
+def host(paths, port=8788):
+    return service(["env", "AUDIOOS_MODE=host-only", f"AUDIOOS_TARGET_ADDR={SINK}:{port}",
                     BIN / "host-only/usr/bin/audioos-host", *paths])
 
 

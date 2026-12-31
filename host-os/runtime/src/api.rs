@@ -2,7 +2,15 @@
 use crate::playback::{Action, Playback, Recording};
 use audioos_audio_output::Route;
 use std::time::{Duration, Instant};
-use std::{convert::Infallible, io, path::PathBuf};
+use std::{
+    convert::Infallible,
+    io,
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
 use audioos_playback_engine::{Player, Track};
 use axum::{
@@ -24,7 +32,7 @@ struct Control {
 
 pub enum Now {
     Demo(Player),
-    Live(Status, Instant),
+    Live(Status, Option<Arc<AtomicU64>>),
 }
 
 #[derive(Deserialize)]
@@ -74,11 +82,11 @@ impl Now {
                     failed: false,
                 }
             }
-            Self::Live(status, start) => {
+            Self::Live(status, position) => {
                 let mut state = *status;
-                if state.playing {
-                    state.elapsed_ms = (state.elapsed_ms + start.elapsed().as_millis() as u64)
-                        .min(state.duration_ms);
+                // A new controller must not count time spent waiting for reads or Target ACKs.
+                if let Some(ms) = position {
+                    state.elapsed_ms = ms.load(Ordering::Relaxed);
                 }
                 state
             }
@@ -211,7 +219,7 @@ pub fn live(mode: &'static str, route: Route, paths: Vec<PathBuf>) -> io::Result
             mode,
             ..Status::default()
         },
-        Instant::now(),
+        None,
     ));
     let live = Some(Playback::start(route, paths, now.clone())?);
     Ok(router(Control { now, live }))

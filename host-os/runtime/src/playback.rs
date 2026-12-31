@@ -7,8 +7,11 @@ use std::{
     fs::File,
     io::{self, Read},
     path::PathBuf,
-    sync::{Arc, mpsc},
-    time::Instant,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
 };
 use tokio::sync::{oneshot, watch};
 
@@ -99,6 +102,9 @@ struct Stream {
     output: Box<dyn Output>,
     format: Format,
     block: Vec<u8>,
+    // Only the playback thread writes this. A new stream gets its own counter so
+    // replacing a track can never move a pending snapshot of the previous one.
+    position_ms: Arc<AtomicU64>,
 }
 
 struct Worker {
@@ -169,6 +175,7 @@ impl Worker {
             output: self.route.open(format)?,
             format,
             block: vec![0; format.frame_bytes() * format.block_frames()],
+            position_ms: Arc::new(AtomicU64::new(self.frame * 1000 / u64::from(format.rate))),
         });
         Ok(())
     }
@@ -214,6 +221,10 @@ impl Worker {
         stream.file.read_exact(bytes)?;
         stream.output.write_frames(bytes)?;
         self.frame += frames;
+        stream.position_ms.store(
+            self.frame * 1000 / u64::from(stream.format.rate),
+            Ordering::Relaxed,
+        );
         if self.frame < total {
             return Ok(false);
         }
@@ -246,7 +257,8 @@ impl Worker {
             failed: error.is_some(),
             mode: self.updates.borrow().snapshot().mode,
         };
-        self.updates.send_replace(Now::Live(status, Instant::now()));
+        let position = self.stream.as_ref().map(|s| Arc::clone(&s.position_ms));
+        self.updates.send_replace(Now::Live(status, position));
         status
     }
 }

@@ -36,6 +36,16 @@ AUDIOOS_DEVICE=hw:CARD=USB,DEV=0 pnpm host /srv/music/album/*.wav
 
 Host が起動したら別のターミナルで `pnpm dev` を実行し、表示された URL から選曲します。自動再生はしません。画面に `STANDALONE` と表示されます。
 
+#### 単体構成で ALSA の出力バッファを長くする場合
+
+標準の目標値は 80 ms です。スケジューリングの遅れが大きい環境を試すときだけ、Host の起動時に `AUDIOOS_ALSA_BUFFER_MS=500` を指定できます。読み込みは引き続き約 20 ms 単位です。192 kHz / 24 bit ステレオの場合、500 ms 分の出力データは 576,000 バイトです。曲全体の先読みは行いません。
+
+```sh
+AUDIOOS_ALSA_BUFFER_MS=500 AUDIOOS_DEVICE=hw:CARD=USB,DEV=0 pnpm host /srv/music/album/*.wav
+```
+
+500 ms を選ぶと、その長さを確保できない機器では再生に失敗します。出力バッファが満たされてから再生を開始するため、表示位置が実際の出力より先行し、一時停止時は書き込み済みの音声が最大約 0.5 秒流れ続ける場合があります。変数を外すか `80` に戻して再起動すると標準動作に戻ります。Host 専用モードではこの変数を設定しないでください。Target の設定には影響しません。
+
 ### 2 台で再生する
 
 下の例では Host が `192.168.50.1`、Target が `192.168.50.2` です。通信は認証・暗号化されないため、信頼できる専用 LAN 内で使用してください。Target は待ち受けるインターフェースと、接続を許す Host の IP を明示します。送信元 IP の照合だけでは認証になりません。
@@ -186,7 +196,7 @@ python3 -B scripts/v5/test_run.py
 python3 -B scripts/v5/run.py switch
 ```
 
-[GitHub Actions](.github/workflows/v5.yml) は切替試験と CPU 配置の比較を実行します。8 時間試験は連続稼働できる Linux で `python3 -B scripts/v5/run.py endurance` を実行します。短時間の結果だけで V5 を合格にはしません。
+[GitHub Actions](.github/workflows/v5.yml) は両バッファ設定の切替試験と、CPU 配置、出力バッファ長を個別に変える比較を実行します。8 時間試験は連続稼働できる Linux で `python3 -B scripts/v5/run.py endurance` を実行します。500 ms の検証時は末尾に `--buffer-ms 500` を付けます。短時間の結果だけで V5 を合格にはしません。
 
 ## バージョン管理
 

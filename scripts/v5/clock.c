@@ -57,7 +57,8 @@ static snd_pcm_sframes_t transfer(snd_pcm_ioplug_t *io,
     unsigned width = s->bits / 4;
     if (io->rate != s->rate || io->channels != 2 ||
         io->format != (s->bits == 16 ? SND_PCM_FORMAT_S16_LE : SND_PCM_FORMAT_S24_3LE) ||
-        io->buffer_size != 8 * (s->rate / 100) || io->period_size != s->rate / 100 ||
+        io->period_size != s->rate / 100 ||
+        (io->buffer_size != 8 * io->period_size && io->buffer_size != 50 * io->period_size) ||
         count != s->rate / BLOCK_HZ || s->submitted + count > (uint64_t)s->rate * s->seconds ||
         areas[0].first != 0 || areas[1].first != s->bits || areas[0].addr != areas[1].addr ||
         areas[0].step != width * 8 || areas[1].step != width * 8) {
@@ -80,7 +81,7 @@ static snd_pcm_sframes_t transfer(snd_pcm_ioplug_t *io,
 
     uint64_t next = s->submitted + count;
     if (s->start) {
-        // Do not admit more than the configured 80 ms, even during catch-up.
+        // Do not admit more than the actual negotiated capacity, even during catch-up.
         uint64_t room = s->start + s->stalled + (next - io->buffer_size) * NS / s->rate;
         uint64_t ready = now();
         if (ready < room && wait_until(room)) return -EIO;
@@ -117,9 +118,10 @@ static int drain(snd_pcm_ioplug_t *io) {
     size_t bytes = sizeof(uint64_t) * s->samples;
     if (write(s->times_fd, s->service, bytes) != (ssize_t)bytes) return -EIO;
     if (dprintf(s->log_fd, "%u %u %u %u %" PRIu64 " %" PRIu64 " %" PRIu64
-                " %" PRIu64 " %" PRIu64 " %" PRIu64 " %u\n",
+                " %" PRIu64 " %" PRIu64 " %" PRIu64 " %u %u\n",
                 s->seq, s->key, io->rate, s->bits, s->submitted, s->start, end,
-                s->minimum, s->shortages, s->late_ns, s->samples) < 0) return -EIO;
+                s->minimum, s->shortages, s->late_ns, s->samples,
+                (unsigned)(io->buffer_size * 1000 / io->rate)) < 0) return -EIO;
     s->drained = 1;
     return 0;
 }
@@ -175,14 +177,19 @@ SND_PCM_PLUGIN_DEFINE_FUNC(audioosv5) {
         [SND_PCM_IOPLUG_HW_FORMAT] = s->bits == 16 ? SND_PCM_FORMAT_S16_LE : SND_PCM_FORMAT_S24_3LE,
         [SND_PCM_IOPLUG_HW_CHANNELS] = 2,
         [SND_PCM_IOPLUG_HW_RATE] = s->rate,
-        [SND_PCM_IOPLUG_HW_PERIOD_BYTES] = period,
-        [SND_PCM_IOPLUG_HW_BUFFER_BYTES] = period * 8,
-        [SND_PCM_IOPLUG_HW_PERIODS] = 8
+        [SND_PCM_IOPLUG_HW_PERIOD_BYTES] = period
     };
     for (unsigned i = 0; i < sizeof(exact) / sizeof(exact[0]); i++) {
         err = snd_pcm_ioplug_set_param_list(&s->io, i, 1, &exact[i]);
         if (err < 0) { snd_pcm_ioplug_delete(&s->io); return err; }
     }
+    // Expose both sizes for every run. Only the Host chooses between them.
+    const unsigned periods[] = {8, 50};
+    const unsigned sizes[] = {period * 8, period * 50};
+    err = snd_pcm_ioplug_set_param_list(&s->io, SND_PCM_IOPLUG_HW_PERIODS, 2, periods);
+    if (err >= 0)
+        err = snd_pcm_ioplug_set_param_list(&s->io, SND_PCM_IOPLUG_HW_BUFFER_BYTES, 2, sizes);
+    if (err < 0) { snd_pcm_ioplug_delete(&s->io); return err; }
     *pcmp = s->io.pcm;
     return 0;
 }

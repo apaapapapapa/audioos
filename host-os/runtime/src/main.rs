@@ -41,6 +41,23 @@ fn route(mode: &str, device: Option<&str>, target: Option<&str>) -> io::Result<R
     }
 }
 
+fn host_buffer(route: Route, value: Option<&std::ffi::OsStr>) -> io::Result<Route> {
+    match (route, value) {
+        (route, None) => Ok(route),
+        #[cfg(feature = "local-output")]
+        (Route::Local(device), Some(raw)) => {
+            let ms = raw
+                .to_str()
+                .and_then(|s| s.parse::<u32>().ok())
+                .ok_or_else(|| io::Error::other("invalid AUDIOOS_ALSA_BUFFER_MS"))?;
+            Ok(Route::Local(device.with_buffer_ms(ms)?))
+        }
+        (Route::Remote(_), Some(_)) => Err(io::Error::other(
+            "AUDIOOS_ALSA_BUFFER_MS requires standalone mode",
+        )),
+    }
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> io::Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
@@ -60,6 +77,7 @@ async fn main() -> io::Result<()> {
             env::var("AUDIOOS_DEVICE").ok().as_deref(),
             env::var("AUDIOOS_TARGET_ADDR").ok().as_deref(),
         )?;
+        let output = host_buffer(output, env::var_os("AUDIOOS_ALSA_BUFFER_MS").as_deref())?;
         let paths = if let Some(list) = env::var_os("AUDIOOS_PLAYLIST") {
             if !args.is_empty() {
                 return Err(io::Error::other("use WAV arguments or AUDIOOS_PLAYLIST"));
@@ -89,6 +107,23 @@ async fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_buffer_is_for_local_output_only() {
+        let remote = || route("host-only", None, Some("127.0.0.1:8788")).unwrap();
+        assert!(host_buffer(remote(), Some("500".as_ref())).is_err());
+        assert!(host_buffer(remote(), None).is_ok());
+        #[cfg(feature = "local-output")]
+        {
+            let local = || route("standalone", Some("null"), None).unwrap();
+            for valid in ["80", "500"] {
+                assert!(host_buffer(local(), Some(valid.as_ref())).is_ok());
+            }
+            for invalid in ["", "-1", "abc", "100000"] {
+                assert!(host_buffer(local(), Some(invalid.as_ref())).is_err());
+            }
+        }
+    }
 
     #[test]
     fn modes_never_fall_back_to_a_different_device() {

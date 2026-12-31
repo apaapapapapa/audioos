@@ -45,7 +45,7 @@ def program(case):
         return ids + [3], 1
     if case == "endurance":
         return cycle * 60, 120
-    if case == "compare":
+    if case in ("compare", "compare-buffer"):
         return cycle * 15, 30
     check(case == "smoke", "unknown case")
     return cycle, 1
@@ -143,7 +143,7 @@ def memory(pid):
     return rss["VmRSS"], rss["VmHWM"]
 
 
-def evaluate(events, samples, ids, seconds, begin, end, wall):
+def evaluate(events, samples, ids, seconds, begin, end, wall, buffer_ms=80):
     rows = [list(map(int, line.split())) for line in events.splitlines()]
     check(len(rows) == len(ids), "missing or extra ALSA drain")
     duration = len(ids) * seconds * NS
@@ -153,12 +153,13 @@ def evaluate(events, samples, ids, seconds, begin, end, wall):
     frames = shortages = reopens = timing_count = 0
     gaps = []
     for i, row in enumerate(rows):
-        seq, key, rate, bits, count, start, done, margin, empty, late, n = row
+        seq, key, rate, bits, count, start, done, margin, empty, late, n, actual_ms = row
+        check(actual_ms == buffer_ms and buffer_ms in (80, 500), f"track {i+1} buffer size")
         check((seq, key, rate, bits) == (i + 1, ids[i], *fmt(ids[i])), f"track {i+1} order or format")
         check(count == rate * seconds, f"track {seq} frame count")
         check(previous <= start and start + seconds * NS <= done <= end, f"track {seq} clock")
         check(n == 50 * seconds - 1, f"track {seq} sample count")
-        check(0 <= margin <= 60_000_000 and empty >= 0 and late >= 0, "invalid buffer measurement")
+        check(0 <= margin <= (buffer_ms - 20) * 1_000_000 and empty >= 0 and late >= 0, "invalid buffer measurement")
         check((margin == 0) == (empty > 0) and (empty or not late), "inconsistent buffer log")
         if i:
             reopens += rate == rows[i - 1][2]
@@ -185,12 +186,12 @@ def steal_ticks():
     return int(Path("/proc/stat").read_text().splitlines()[0].split()[8])
 
 
-def observe(host, out, ids, seconds, pinned, plan, fail_fast):
+def observe(host, out, ids, seconds, pinned, plan, fail_fast, buffer_ms):
     tid, available, cpus = configure(host, pinned)
     total = len(ids) * seconds
     queue = {"index": 0, "tracks": [{"id": k, "durationMs": seconds * 1000} for k in ids]}
     meta = {
-        "machine": platform.machine(), "kernel": platform.release(),
+        "buffer_ms": buffer_ms, "machine": platform.machine(), "kernel": platform.release(),
         "host_sha256": hashlib.sha256(HOST.read_bytes()).hexdigest(),
         "plugin_sha256": hashlib.sha256(ALSA.read_bytes()).hexdigest(),
         "placement": "pinned" if pinned else "default", "allowed": available, "worker": cpus,
@@ -215,7 +216,9 @@ def observe(host, out, ids, seconds, pinned, plan, fail_fast):
                                    f"{elapsed:.3f} s elapsed; incomplete, see events.txt and host.log")
         if elapsed >= next_log:
             progress = dict(meta, elapsed_s=round(elapsed, 3), complete_tracks=len(rows),
-                            track_id=state["trackId"], track_ms=state["elapsedMs"])
+                            track_id=state["trackId"], track_ms=state["elapsedMs"],
+                            shortages=sum(int(row.split()[8]) for row in rows),
+                            completed_frames=sum(int(row.split()[4]) for row in rows))
             write_json(out / "progress.json", progress)
             if not next_log or elapsed >= 300 and next_log % 300 == 0:
                 print("V5 running", out.name, progress["elapsed_s"], "/", total,
@@ -233,7 +236,7 @@ def observe(host, out, ids, seconds, pinned, plan, fail_fast):
     samples = array.array("Q")
     samples.frombytes((out / "times.bin").read_bytes())
     metrics = evaluate((out / "events.txt").read_text(), samples, ids, seconds,
-                       begin, end, wall_end - wall_start)
+                       begin, end, wall_end - wall_start, buffer_ms)
     meta.update(metrics, cpu_percent=round(100 * ticks / os.sysconf("SC_CLK_TCK") /
                                           metrics["monotonic_s"], 5),
                 cpu_ticks=ticks, vm_steal_ticks=steal_ticks() - steal,
@@ -243,7 +246,7 @@ def observe(host, out, ids, seconds, pinned, plan, fail_fast):
     return meta
 
 
-def trial(root, out, files, ids, seconds, pinned=False, fail_fast=False):
+def trial(root, out, files, ids, seconds, pinned=False, fail_fast=False, buffer_ms=80):
     out.mkdir()
     # Refuse to send PUT to another Host already using this port.
     with socket.socket() as probe:
@@ -256,10 +259,12 @@ def trial(root, out, files, ids, seconds, pinned=False, fail_fast=False):
         env.update({k: str(v) for k, v in fds.items()})
         env.update(ALSA_PLUGIN_DIR=str(ALSA.parent), ALSA_CONFIG_PATH=str(root / "alsa.conf"),
                    AUDIOOS_MODE="standalone", AUDIOOS_DEVICE="hw:V5,0")
+        if buffer_ms != 80:
+            env["AUDIOOS_ALSA_BUFFER_MS"] = str(buffer_ms)
         with subprocess.Popen([HOST, *files], env=env, pass_fds=tuple(fds.values()),
                               stdout=log, stderr=subprocess.STDOUT) as host:
             try:
-                report = observe(host, out, ids, seconds, pinned, plan, fail_fast)
+                report = observe(host, out, ids, seconds, pinned, plan, fail_fast, buffer_ms)
             except Exception as error:
                 write_json(out / "result.json", {"result": "FAIL", "error": str(error)})
                 raise
@@ -276,11 +281,15 @@ def trial(root, out, files, ids, seconds, pinned=False, fail_fast=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", choices=["smoke", "switch", "endurance", "compare"])
+    parser.add_argument("case", choices=["smoke", "switch", "endurance", "compare", "compare-buffer"])
+    parser.add_argument("--buffer-ms", type=int, choices=[80, 500], default=80,
+                        help="Host ALSA queue; default uses the unmodified 80 ms setting")
     parser.add_argument("--out", type=Path, help="new evidence directory")
     parser.add_argument("--stop-on-underrun", action="store_true",
                         help="fail endurance after the first affected track drains")
     args = parser.parse_args()
+    if args.case == "compare-buffer" and args.buffer_ms != 80:
+        parser.error("compare-buffer uses a fixed 80 vs 500 ms pair")
     if args.stop_on_underrun and args.case != "endurance":
         parser.error("--stop-on-underrun only applies to endurance")
     check(HOST.is_file() and ALSA.is_file(), "run bash scripts/v5/build.sh first")
@@ -288,14 +297,17 @@ def main():
     root = (args.out or BUILD / (args.case + "-" + str(time.time_ns()))).resolve()
     print("V5", args.case, root, flush=True)
     files = prepare(root, ids, seconds)
-    order = ["AB", "BA", "AB"] if args.case == "compare" else ["A"]
+    order = ["AB", "BA", "AB"] if args.case in ("compare", "compare-buffer") else ["A"]
     trials = []
     for i, pair in enumerate(order, 1):
         for arm in pair:
-            item = trial(root, root / f"{i}{arm}", files, ids, seconds, arm == "B",
-                         args.stop_on_underrun)
+            pin = args.case == "compare" and arm == "B"
+            size = 500 if args.case == "compare-buffer" and arm == "B" else args.buffer_ms
+            item = trial(root, root / f"{i}{arm}", files, ids, seconds, pinned=pin,
+                         fail_fast=args.stop_on_underrun, buffer_ms=size)
             trials.append(item)
-            check(item["allowed"] == trials[0]["allowed"], "available CPUs changed across runs")
+            for field in ("allowed", "host_sha256", "plugin_sha256"):
+                check(item[field] == trials[0][field], f"{field} changed across runs")
     passed = all(r["result"] == "PASS" for r in trials)
     write_json(root / "summary.json", {"case": args.case, "order": order, "trials": trials,
                                       "result": "PASS" if passed else "FAIL"})

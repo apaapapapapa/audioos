@@ -6,7 +6,10 @@ use alsa::{
 use std::io;
 
 #[derive(Debug)]
-pub struct Device(String);
+pub struct Device {
+    name: String,
+    buffer_ms: u32,
+}
 
 impl Device {
     pub fn new(name: &str) -> io::Result<Self> {
@@ -19,12 +22,28 @@ impl Device {
                 "set AUDIOOS_DEVICE to hw:CARD=...,DEV=... or null (test only)",
             ));
         }
-        Ok(Self(name.into()))
+        Ok(Self {
+            name: name.into(),
+            buffer_ms: 80,
+        })
+    }
+
+    /// Longer output buffering is opt-in. Do not silently negotiate down
+    /// when the caller is relying on the extra time to absorb scheduling delays.
+    pub fn with_buffer_ms(mut self, ms: u32) -> io::Result<Self> {
+        if !matches!(ms, 80 | 500) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected an ALSA buffer of 80 or 500 ms",
+            ));
+        }
+        self.buffer_ms = ms;
+        Ok(self)
     }
 
     pub(crate) fn open(&self, format: Format) -> io::Result<Local> {
-        let pcm = PCM::new(&self.0, Direction::Playback, false).map_err(io::Error::other)?;
-        configure(&pcm, format).map_err(io::Error::other)?;
+        let pcm = PCM::new(&self.name, Direction::Playback, false).map_err(io::Error::other)?;
+        configure(&pcm, format, self.buffer_ms).map_err(io::Error::other)?;
         let applied = pcm
             .hw_params_current()
             .and_then(|params| params.get_rate())
@@ -39,7 +58,7 @@ impl Device {
     }
 }
 
-fn configure(pcm: &PCM, format: Format) -> alsa::Result<()> {
+fn configure(pcm: &PCM, format: Format, buffer_ms: u32) -> alsa::Result<()> {
     let hw = HwParams::any(pcm)?;
     hw.set_access(Access::RWInterleaved)?;
     hw.set_channels(2)?;
@@ -53,8 +72,17 @@ fn configure(pcm: &PCM, format: Format) -> alsa::Result<()> {
     })?;
     // Only the buffering times are negotiable, never the source rate or format.
     hw.set_period_time_near(10_000, ValueOr::Nearest)?;
-    hw.set_buffer_time_near(80_000, ValueOr::Nearest)?;
+    if buffer_ms == 80 {
+        hw.set_buffer_time_near(80_000, ValueOr::Nearest)?;
+    } else {
+        hw.set_buffer_time(buffer_ms * 1000, ValueOr::Nearest)?;
+    }
     pcm.hw_params(&hw)?;
+    if buffer_ms != 80 {
+        let sw = pcm.sw_params_current()?;
+        sw.set_start_threshold(pcm.hw_params_current()?.get_buffer_size()?)?;
+        pcm.sw_params(&sw)?;
+    }
     Ok(())
 }
 
@@ -94,6 +122,45 @@ mod tests {
             assert!(Device::new(name).is_err());
         }
         assert!(Device::new("hw:CARD=USB,DEV=0").is_ok());
+    }
+
+    #[test]
+    fn larger_output_queue_is_explicit_and_bounded() {
+        assert_eq!(Device::new("null").unwrap().buffer_ms, 80);
+        for invalid in [0, 79, 81, 499, 501, u32::MAX] {
+            assert!(
+                Device::new("null")
+                    .unwrap()
+                    .with_buffer_ms(invalid)
+                    .is_err()
+            );
+        }
+        let device = Device::new("null").unwrap().with_buffer_ms(500).unwrap();
+        let mut sink = device
+            .open(Format {
+                rate: 48000,
+                bits: 16,
+            })
+            .unwrap();
+        assert_eq!(
+            sink.pcm
+                .hw_params_current()
+                .unwrap()
+                .get_buffer_size()
+                .unwrap(),
+            24000
+        );
+        assert_eq!(
+            sink.pcm
+                .sw_params_current()
+                .unwrap()
+                .get_start_threshold()
+                .unwrap(),
+            24000
+        );
+        // Tracks shorter than the start threshold must also drain.
+        sink.write_frames(&[0; 240]).unwrap();
+        sink.finish().unwrap();
     }
 
     #[test]

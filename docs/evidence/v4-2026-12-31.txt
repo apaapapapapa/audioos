@@ -1,0 +1,185 @@
+AudioOS / V4 / 2026-12-31 JST / v1.0.1 / f40e9890f6893661f0ed9c345034198e59bdef99
+Selected checks and measurements. Runner and terminal metadata omitted.
+Audio: host-only -> TCP -> Target -> ALSA file -> paced FIFO. Stereo S16_LE at 48000 Hz.
+V4-02 and V4-03 have the same product code. The latter also verifies portrait controls and preview isolation.
+Browser positions are relative to track 3. Compare the range of UI, Host and captured PCM (<= 1000 ms).
+The AOS1 acknowledgement confirms acceptance by Target. This is not a measure of physical DAC output.
+
+V4-03 / Touch controls and offline track progression / 7bf8cefe6a81fbb85cdc8f6436f081fc5b856f58
+https://github.com/apaapapapapa/audioos/actions/runs/52934544602/job/163885318248
+Confirmed 100ms of PCM: both status and a new event stream report 100ms
+Confirmed 120ms of PCM: both status and a new event stream report 120ms
+Chromium 158.0.8127.88 / touch 768x1024
+Selection, pause, resume, next, previous and sync toggle passed
+Target failure visible, single manual restart, stop and position reset passed
+V4_CONTROLS_PASS
+Chromium 158.0.8127.88 / touch 1024x768 / disconnect 1800s
+Offline +0.00s: track=1 position=580ms
+Offline +600.65s: track=2 position=1220ms
+Offline +1201.30s: track=3 position=1880ms
+Reconnect after 1800.009s: track=3 playing, UI=600600ms Host=600620ms PCM=600226ms, replayed commands=0
+PCM identical: 87840000 frames, 351360000 bytes; no missing or repeated data
+V4_BROWSER_PASS
+
+V4-02 / Controller reconnect after the progress fix / f40e9890f6893661f0ed9c345034198e59bdef99
+https://github.com/apaapapapapa/audioos/actions/runs/52933402197/job/163881503670
+Confirmed 100ms of PCM: both status and a new event stream report 100ms
+Confirmed 120ms of PCM: both status and a new event stream report 120ms
+Chromium 158.0.8127.88 / touch 1024x768 / disconnect 1800s
+Offline +0.00s: track=1 position=560ms
+Offline +600.51s: track=2 position=1080ms
+Offline +1201.01s: track=3 position=1580ms
+Reconnect after 1800.006s: track=3 playing, UI=600580ms Host=600620ms PCM=600234ms, replayed commands=0
+PCM identical: 87840000 frames, 351360000 bytes; no missing or repeated data
+V4_BROWSER_PASS
+
+V4-02 / Host egress on a private veth. Conditions were tested separately, for 300 seconds each.
+Compare the 310-second WAV after all remaining data is delivered. The window and total differ.
+https://github.com/apaapapapapa/audioos/actions/runs/52933402199/job/163881504199
+Applying ['delay', '20ms'] on Host egress only
+netem options={'limit': 1000, 'delay': {'delay': 0.02, 'jitter': 0, 'correlation': 0}, 'ecn': False, 'gap': 0} packets=0 drops=0
+After impairment window: Host=299320ms PCM=299240ms
+netem options={'limit': 1000, 'delay': {'delay': 0.02, 'jitter': 0, 'correlation': 0}, 'ecn': False, 'gap': 0} packets=59577 drops=0
+delay: 300.001s, 59577 sent, 0 dropped, captured 298.173s of PCM in this window
+PCM identical: 14880000 frames, 59520000 bytes; no missing or repeated data
+V4_DELAY_PASS
+
+https://github.com/apaapapapapa/audioos/actions/runs/52933402199/job/163881503991
+Applying ['loss', '1%'] on Host egress only
+netem options={'limit': 1000, 'loss-random': {'loss': 0.01, 'correlation': 0}, 'ecn': False, 'gap': 0} packets=4 drops=0
+After impairment window: Host=301640ms PCM=301260ms
+netem options={'limit': 1000, 'loss-random': {'loss': 0.01, 'correlation': 0}, 'ecn': False, 'gap': 0} packets=60011 drops=410
+loss: 300.001s, 60007 sent, 410 dropped, captured 300.001s of PCM in this window
+PCM identical: 14880000 frames, 59520000 bytes; no missing or repeated data
+V4_LOSS_PASS
+
+V4-02 / Separate shutdown and source loss. Each replay was a single new queue request from the start.
+Elapsed time includes fixture teardown and receipt of the SSE notification, one observation per fault.
+https://github.com/apaapapapapa/audioos/actions/runs/52933402199/job/163881504364
+Playback stopped: failed to fill whole buffer
+target disconnected: SSE failed=true, playing=false after 0.003s
+PCM identical: 384000 frames, 1536000 bytes; no missing or repeated data
+Stopped at 63360 captured frames; spontaneous restarts=0, requested replays=1
+V4_TARGET_PASS
+
+https://github.com/apaapapapapa/audioos/actions/runs/52933402199/job/163881503741
+Playback stopped: Transport endpoint is not connected (os error 107)
+source disconnected: SSE failed=true, playing=false after 0.014s
+PCM identical: 384000 frames, 1536000 bytes; no missing or repeated data
+Stopped at 68160 captured frames; spontaneous restarts=0, requested replays=1
+V4_SOURCE_PASS
+
+V4-01 / Preliminary checks before the progress fix. Excluded from the final acceptance counts.
+Browser / 4669cb430cdc744582a2ea2d2900ba134ca0ec96
+https://github.com/apaapapapapa/audioos/actions/runs/52932627929/job/163878922483
+Chromium 158.0.8127.88 / touch 1024x768 / disconnect 1800s
+Offline +0.00s: track=1 position=37ms
+Offline +600.44s: track=2 position=915ms
+Offline +1200.90s: track=3 position=1374ms
+Reconnect after 1800.004s: track=3 playing, UI=600484ms Host=600525ms PCM=600192ms, replayed commands=0
+PCM identical: 87840000 frames, 351360000 bytes; no missing or repeated data
+V4_BROWSER_PASS
+
+Network / c2bd691eea800cb1145ee4eadd7b782e6085c0bb
+https://github.com/apaapapapapa/audioos/actions/runs/52932998012/job/163880155129
+Applying ['delay', '20ms'] on Host egress only
+netem options={'limit': 1000, 'delay': {'delay': 0.02, 'jitter': 0, 'correlation': 0}, 'ecn': False, 'gap': 0} packets=0 drops=0
+netem options={'limit': 1000, 'delay': {'delay': 0.02, 'jitter': 0, 'correlation': 0}, 'ecn': False, 'gap': 0} packets=59514 drops=0
+delay: 300.001s, 59514 sent, 0 dropped, captured 297.856s of PCM in this window
+PCM identical: 14880000 frames, 59520000 bytes; no missing or repeated data
+V4_DELAY_PASS
+
+https://github.com/apaapapapapa/audioos/actions/runs/52932998012/job/163880155412
+Applying ['loss', '1%'] on Host egress only
+netem options={'limit': 1000, 'loss-random': {'loss': 0.01, 'correlation': 0}, 'ecn': False, 'gap': 0} packets=0 drops=0
+netem options={'limit': 1000, 'loss-random': {'loss': 0.01, 'correlation': 0}, 'ecn': False, 'gap': 0} packets=60009 drops=406
+loss: 300.001s, 60009 sent, 406 dropped, captured 299.999s of PCM in this window
+PCM identical: 14880000 frames, 59520000 bytes; no missing or repeated data
+V4_LOSS_PASS
+
+https://github.com/apaapapapapa/audioos/actions/runs/52932998012/job/163880155341
+Playback stopped: failed to fill whole buffer
+target disconnected: SSE failed=true, playing=false after 0.001s
+PCM identical: 384000 frames, 1536000 bytes; no missing or repeated data
+Stopped at 63360 captured frames; spontaneous restarts=0, requested replays=1
+V4_TARGET_PASS
+
+https://github.com/apaapapapapa/audioos/actions/runs/52932998012/job/163880155560
+Playback stopped: Transport endpoint is not connected (os error 107)
+source disconnected: SSE failed=true, playing=false after 0.014s
+PCM identical: 384000 frames, 1536000 bytes; no missing or repeated data
+Stopped at 68160 captured frames; spontaneous restarts=0, requested replays=1
+V4_SOURCE_PASS
+
+Local loopback observation on c2bd691eea800cb1145ee4eadd7b782e6085c0bb
+With 100 ms acknowledged and the next block pending for about 1.35 seconds,
+new SSE = 1353 ms and GET /api/status = 1355 ms. Both counted unacknowledged time.
+
+Short regression in regular CI / 5d2f5e86b4525f8c22ae77c0438521a63e6f56fc
+x86-64
+https://github.com/apaapapapapa/audioos/actions/runs/52934285676/job/163884458616
+Confirmed 100ms of PCM: both status and a new event stream report 100ms
+Confirmed 120ms of PCM: both status and a new event stream report 120ms
+
+ARM64
+https://github.com/apaapapapapa/audioos/actions/runs/52934285676/job/163884458545
+Confirmed 100ms of PCM: both status and a new event stream report 100ms
+Confirmed 120ms of PCM: both status and a new event stream report 120ms
+
+Local regression / f40e9890f6893661f0ed9c345034198e59bdef99
+V2 / generic ARM64 guest (new application)
+QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+USB detached, Host reported {'mode': 'standalone', 'trackId': 1, 'elapsedMs': 80, 'durationMs': 2000, 'playing': False, 'failed': True}
+USB reattached, explicit 48000-16 playback completed
+AUDIOOS_V2_PASS
+Boot 1 passed in 28.8s
+USB detached, Host reported {'mode': 'standalone', 'trackId': 1, 'elapsedMs': 80, 'durationMs': 2000, 'playing': False, 'failed': True}
+USB reattached, explicit 48000-16 playback completed
+AUDIOOS_V2_PASS
+Boot 2 passed in 57.5s
+USB detached, Host reported {'mode': 'standalone', 'trackId': 1, 'elapsedMs': 140, 'durationMs': 2000, 'playing': False, 'failed': True}
+USB reattached, explicit 48000-16 playback completed
+AUDIOOS_V2_PASS
+Boot 3 passed in 32.7s
+
+V3 / Buildroot ARM64, QEMU 10.0.13 / stored A -> repackaged B -> stored A
+Both use the V3-01 kernel and rootfs base. This is a regression check with a new application.
+baseline/SHA256SUMS
+3dd4e284800a0f9ddcce993ae5b99409f4e61df466443907b1d88e1402783ed9  Image
+63ed4271e3971c8da124d53ec6696ca474eb9adcc3e7de76a23a2ac91ec5937f  host.ext4
+4568417b8bc53c72bb549bf6931240d521a50f2c2e13e6c606d399d6b2f0ce6c  target.ext4
+e2589f8121dbfda9c87ac00da416688830ad399dc53b9aea29f11eb9cc77e6b9  linux.config
+0de1fd86e4b163b7d2af841507530cb520e04e32970bc67e04358836e5ebbe58  buildroot.config
+candidate/SHA256SUMS
+3dd4e284800a0f9ddcce993ae5b99409f4e61df466443907b1d88e1402783ed9  Image
+a534cac780b6e15c74b8ec675edd4179c1b2df1126ce7356abcce46056945073  host.ext4
+cf49ac2cd833fbfab557a392ff5eecf492161a54b6ee0bd938fe0f55f4b47227  target.ext4
+e2589f8121dbfda9c87ac00da416688830ad399dc53b9aea29f11eb9cc77e6b9  linux.config
+0de1fd86e4b163b7d2af841507530cb520e04e32970bc67e04358836e5ebbe58  buildroot.config
+
+V3_SERVICE host active restarts=0
+PASS baseline/host 36.5s
+V3_SERVICE target active restarts=0
+PASS baseline/target 28.0s
+V3_SERVICE host active restarts=0
+PASS candidate/host 30.4s
+V3_SERVICE target active restarts=0
+PASS candidate/target 39.2s
+V3_SERVICE host active restarts=0
+PASS rollback/host 34.3s
+V3_SERVICE target active restarts=0
+PASS rollback/target 30.5s
+V3 passed: 6 cold boots, 30 exact PCM comparisons including rollback
+      6 V3_PCM 192000 S24_3LE 2 32771 identical
+      6 V3_PCM 192000 S32_LE 2 32771 identical
+      6 V3_PCM 44100 S16_LE 2 32771 identical
+      6 V3_PCM 48000 S16_LE 2 32771 identical
+      6 V3_PCM 96000 S24_3LE 2 32771 identical
+
+Local browser controls / isolated preview launches / loopback only (not part of the LAN totals)
+Chromium 156.0.8078.79 / touch 768x1024
+V4_CONTROLS_PASS
+Chromium 156.0.8078.79 / touch 768x1024
+V4_CONTROLS_PASS
+Chromium 156.0.8078.79 / touch 768x1024
+V4_CONTROLS_PASS

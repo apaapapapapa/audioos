@@ -1,6 +1,6 @@
 # D-100 用 USB トランスポートの試作・評価計画
 
-**V1〜V3 に合格。次は V4 の通信障害と操作画面の試験。** V4・V5 と P0〜P5 は未評価。仮想試験 V1〜V5 の追加機材費は 0 円。P0 で手持ちの PC と LUXMAN D-100 CENTENNIAL を USB 直結し、Linux で再生できる形式と測定の基準を確認してから Raspberry Pi 5 を発注する。
+**V1〜V4 に合格。次は V5 の実時間 8 時間運転と OS 負荷の測定。** [V4 の通信・操作試験](#v4-lan)ではすべての PCM が一致した。片方向 20 ms の遅延を加えると 5 分間で約 1.83 秒分遅れたため、分離構成の連続再生には課題が残る。V5 と P0〜P5 は未評価。仮想試験 V1〜V5 の追加機材費は 0 円。P0 で手持ちの PC と LUXMAN D-100 CENTENNIAL を USB 直結し、Linux で再生できる形式と測定の基準を確認してから Raspberry Pi 5 を発注する。
 
 ## V1-02　2026 年 12 月 31 日の再生試験
 
@@ -124,6 +124,79 @@ python3 scripts/v3/run.py
 
 各環境で自動起動 6 / 6、サービス再起動 0 回。常用 24 件と追加の 192 kHz / 32 bit 6 件がすべて一致した。2 環境で計 12 起動、60 件の照合に合格。ハッシュは保存したイメージの同一性を検査したもので、再ビルド間のバイナリ一致は判定していない。[通常の CI](https://github.com/apaapapapapa/audioos/actions/runs/52928165430) も成功した。Pi 5 と D-100 の実機、音質、実機の更新失敗からの自動復旧は未評価。
 
+## V4 LAN
+
+[操作画面の試験](../.github/workflows/v4-browser.yml)と[音声経路の試験](../.github/workflows/v4-network.yml)を GitHub Actions の `Run workflow` から実行できる。長時間のジョブは手動実行と該当する試験コード・ワークフローを変更したときに走る。[通常の CI](../.github/workflows/ci.yml) では x86-64 と ARM64 の両方で Target の応答を保留する短い回帰試験を実行する。
+
+### 再現手順
+
+Ubuntu 24.04、[開発環境](../README.md#開発環境)の Rust・Node.js・pnpm、Chrome または Chromium を使う。Linux のネットワーク名前空間、veth、netem と FUSE が必要。使い捨ての試験環境で、`sudo -n` が使える一般ユーザーとして実行する。ループバックの 8787 と 8788 は空けておく。
+
+```sh
+sudo apt-get update
+sudo apt-get install -y iproute2 libasound2-dev pkg-config python3-venv sshfs openssh-sftp-server
+test -c /dev/fuse || sudo modprobe fuse
+python3 -m venv target/v4/venv
+source target/v4/venv/bin/activate
+python3 -m pip install playwright==1.62.0
+export V4_CHROMIUM="$(command -v google-chrome || command -v chromium)"
+bash scripts/v4/build.sh
+pnpm install --frozen-lockfile
+pnpm build
+python3 -B scripts/v4/position.py
+bash scripts/v4/lan.sh scripts/v4/controls.py
+bash scripts/v4/lan.sh scripts/v4/browser.py
+bash scripts/v4/lan.sh scripts/v4/network.py delay
+bash scripts/v4/lan.sh scripts/v4/network.py loss
+bash scripts/v4/lan.sh scripts/v4/failure.py target
+bash scripts/v4/lan.sh scripts/v4/failure.py source
+```
+
+- **分離方法**　[lan.sh](../scripts/v4/lan.sh) は Host と Target を同じ Linux 上の別々のネットワーク名前空間に置く。外部へのデフォルト経路を持たない仮想 LAN 上で、配布用の `host-only` から Target へ TCP で送る。遅延と損失を加えるのは Host 側の仮想インターフェース `audio0` の送信方向だけ。試験後に両方の名前空間を削除する。V3 の QEMU イメージは使用しない。
+- **照合方法**　[rig.py](../scripts/v4/rig.py) が曲と位置を識別できる 48 kHz / 16 bit ステレオ WAV を生成する。Target の仮想 ALSA から FIFO を介して毎秒 192,000 バイトを目安に読み、全長と全バイトを照合する。PCM の一致と、実時間内に届いた量を別々に記録する。
+- **画面の判定**　ビルド済みの PWA をタッチ対応に設定したブラウザで開く。横画面では 600 秒、600 秒、630 秒の 3 曲を使う。画面だけを切断し、別の試験プロセスが約 5 秒ごとに Host の進行を確認する。復帰時に曲 ID・再生状態の一致、操作の再送 0 回を確認する。位置は秒単位の画面表示に合わせ、画面の進捗値・Host・取得済み PCM の最大差を今回の判定では 1,000 ms 以内とした。3 曲目の PCM 位置は累計から最初の 1,200 秒を引いて求める。
+- **共有切断**　試験用の読み取り専用 SFTP を SSHFS の `directport` と `direct_io` でマウントし、WAV を開いた後にサーバーを止める。この接続は隔離した試験専用。無応答が続くネットワークマウントや実機 NAS の動作は別途確認する。
+
+短時間の動作確認には `python3 -B scripts/v4/controls.py`、`python3 -B scripts/v4/browser.py --smoke`、`python3 -B scripts/v4/failure.py target --smoke` を使える。ループバックでの結果は仮想 LAN の合格件数に含めない。
+
+### V4 の試験記録　2026 年 12 月 31 日
+
+**V4-01／予備試験**　[初回の通信試験](https://github.com/apaapapapapa/audioos/actions/runs/52932998012)では、片方向 20 ms の遅延を加えた 300.001 秒間に、297.856 秒分の PCM を取得した。別の試験で、20 ms 分の受領応答を 5 回返し、6 回目を約 1.35 秒保留した。確認済みの位置は 100 ms だが、新しい SSE 接続は 1,353 ms、状態 API は 1,355 ms を返した。
+
+**修正**　[Host の再生位置を変更](https://github.com/apaapapapapa/audioos/commit/f40e9890f6893661f0ed9c345034198e59bdef99)し、WAV の読み出しや Target の応答を待つ時間を加算しないようにした。再生中のストリームごとに、出力先が受け付けたフレーム数から経過時間を求める。[通常の CI](https://github.com/apaapapapapa/audioos/actions/runs/52934285676) では両アーキテクチャで、応答を保留中は 100 ms、応答後は 120 ms となり、状態 API と新規 SSE が一致した。[v1.0.1](https://github.com/apaapapapapa/audioos/releases/tag/v1.0.1) にこの修正を含む。
+
+#### 音声経路　V4-02
+
+[修正後の 4 条件](https://github.com/apaapapapapa/audioos/actions/runs/52933402199)はすべて合格。遅延と損失はそれぞれ 310 秒の音源の再生中に 5 分間加えた。表の送出・破棄は `tc` のカウンター差分。1% は損失の設定値で、破棄件数は実測値。
+
+| 条件                                                                                                   |   適用時間 |   送出 | 破棄 | 期間内の取得量 | 期間終了時の Host と PCM の差 |                     完了時の一致 |
+| ------------------------------------------------------------------------------------------------------ | ---------: | -----: | ---: | -------------: | ----------------------------: | -------------------------------: |
+| [片方向 20 ms 遅延](https://github.com/apaapapapapa/audioos/actions/runs/52933402199/job/163881504199) | 300.001 秒 | 59,577 |    0 |   298.173 秒分 |                         80 ms | 14,880,000 / 14,880,000 フレーム |
+| [1% 損失](https://github.com/apaapapapapa/audioos/actions/runs/52933402199/job/163881503991)           | 300.001 秒 | 60,007 |  410 |   300.001 秒分 |                        380 ms | 14,880,000 / 14,880,000 フレーム |
+
+**20 ms 遅延時の課題**　両条件で、負荷を外して最後まで受信すると 59,520,000 バイトが一致し、欠落・重複は各 0。遅延を加えた間は実時間に対して約 1.83 秒分の遅れが生じた。[現在の転送方式](../audio-output/src/wire.rs)は 48 kHz で 20 ms 相当の 1 ブロックごとに応答を待つ。片方向だけで 20 ms かかる経路では処理時間の余裕がない。実機で音切れを防げるかは未確認。分離構成でのバッファ残量と枯渇を別途測る。
+
+| 障害                                                                                                | 停止までに取得した正しい先頭部分 | 切断処理の開始から失敗通知の受信まで | 復旧後の自動再生 | 再指示後                   |
+| --------------------------------------------------------------------------------------------------- | -------------------------------: | -----------------------------------: | ---------------: | -------------------------- |
+| [Target 停止](https://github.com/apaapapapapa/audioos/actions/runs/52933402199/job/163881504364)    |                  63,360 フレーム |                                 3 ms |             0 回 | 1 回、384,000 フレーム一致 |
+| [音源共有の切断](https://github.com/apaapapapapa/audioos/actions/runs/52933402199/job/163881503741) |                  68,160 フレーム |                                14 ms |             0 回 | 1 回、384,000 フレーム一致 |
+
+いずれも Host が動作したまま SSE と状態 API で `failed=true`、`playing=false` を確認した。復旧後に 2 秒間待ち、先頭からの再生を 1 回指示すると 8 秒分の全バイトが一致した。通知時間は切断処理を含む各 1 回の観測値。
+
+#### 操作画面　V4-01〜03
+
+Ubuntu 24.04 の Chrome 158.0.8127.88 と Playwright 1.62.0 を使用。横画面（1,024 × 768）で操作画面だけを切断した。表は接続を戻した時点の 3 曲目の位置。V4-01 は修正前の参考値。通常の通信だけでは応答待ちの不具合を検出できなかった。
+
+| 試験                                                                      |     切断時間 |       画面 |       Host | 取得済み PCM | 最大差 |
+| ------------------------------------------------------------------------- | -----------: | ---------: | ---------: | -----------: | -----: |
+| [V4-01](https://github.com/apaapapapapa/audioos/actions/runs/52932627929) | 1,800.004 秒 | 600,484 ms | 600,525 ms |   600,192 ms | 333 ms |
+| [V4-02](https://github.com/apaapapapapa/audioos/actions/runs/52933402197) | 1,800.006 秒 | 600,580 ms | 600,620 ms |   600,234 ms | 386 ms |
+| [V4-03](https://github.com/apaapapapapa/audioos/actions/runs/52934544602) | 1,800.009 秒 | 600,600 ms | 600,620 ms |   600,226 ms | 394 ms |
+
+**V4-03／画面の最終判定　合格。** [試験用の画面配信を毎回起動し直し](https://github.com/apaapapapapa/audioos/commit/7bf8cefe6a81fbb85cdc8f6436f081fc5b856f58)、縦画面（768 × 1,024）で選曲、一時停止・再開、曲送り・戻し、同期休止・再接続、Target 停止の表示、手動再開と停止を確認した。横画面では切断中も検索ができ、再生操作は無効になった。再生は 1 曲目 → 2 曲目 → 3 曲目と進み、復帰時の曲 ID・再生状態が一致。画面と Host の差は 20 ms、3 者の最大差は 394 ms、指示の再送は 0 回だった。3 曲計 1,830 秒の 87,840,000 フレーム（351,360,000 バイト）が一致した。
+
+**回帰試験と限界**　V4-02 と V4-03 で製品コードは同一。[Web・Rust の CI](https://github.com/apaapapapapa/audioos/actions/runs/52934544578) が成功した。開発環境の QEMU 10.0.13 でも V2 は起動 3 / 3 と仮想 USB の再接続、V3 は 6 起動、サービス再起動 0 回、PCM 30 / 30 件の一致を確認した。V3 は既存の Buildroot カーネルとルートファイルシステムを流用し、保存済みの旧版 → 修正版を組み込んだ新版 → 保存済みの旧版で試した。[試験ログ抜粋とイメージ識別情報](evidence/v4-2026-12-31.txt)を参照。iPad 実機のスリープ・復帰は P2 で扱う。次は V5 の単体構成での 8 時間運転と負荷測定。
+
 ## V1〜V5　機材を買う前の試験
 
 開発用 PC の Linux 環境を使う。Windows なら WSL2 上の Ubuntu から始められる。仮想ネットワークの制御が必要な試験は、対象の機能が使える隔離した Linux 環境内で行う。基準音源は左右を識別できる、長さと値が既知のステレオ整数 PCM WAV。常用 4 形式は 44.1 / 16、48 / 16、96 / 24、192 / 24（kHz / bit）。
@@ -191,6 +264,7 @@ V1〜V5 の合格後に P0 へ進む。仮想試験だけで USB の信号品質
 
 ### 更新履歴
 
+- 2026-12-31　V4 で再接続時の再生位置を修正し、30 分切断、遅延・損失、Target 停止、音源共有切断を検証した。片方向 20 ms 遅延時の進行の遅れを記録。次は V5。
 - 2026-12-31　V3 で Buildroot の Host・Target 用イメージを作成。2 環境で自動起動、PCM 一致、旧版への復旧を確認した。次は V4。
 - 2026-12-31　V1 の不足 2 形式を追加し、両 CPU の結果を記録。V2 の汎用 ARM64 ゲストと USB 切断・再接続試験を追加し、2 環境の起動結果を記録した。
 - 2026-12-31　V1〜V5 を追加。P0 の USB 互換性確認後に Pi 5 の購入を判断する。V1 の既存 CI と仮想 ALSA 単体試験の結果を分けて記録した。

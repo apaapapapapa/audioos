@@ -123,6 +123,8 @@ Host の制御 API は `127.0.0.1:8787` で待ち受けます。認証は未実�
 
 状態の `mode` は `standalone`、`host-only`、`demo` のいずれかです。音声出力の開始に失敗した場合は HTTP 502、再生中の失敗は SSE と状態の `failed: true` で通知します。実再生では SSE の接続時に `tracks` が付きます。
 
+実再生の `elapsedMs` は、ALSA への書き込みが完了した位置、または Target が受領を確認した位置です。読み出しや応答を待っている間は進みません。操作画面は通知の間を端末の時計で補間し、再接続時に Host の値に合わせます。DAC から音が出た時刻は測定していません。
+
 更新系リクエストは `Content-Type: application/json` を指定します。キューは 1〜256 曲、各曲の長さは 1〜86,400,000 ミリ秒です。実再生ではリストの先頭から 1 始まりの ID で選曲し、長さは WAV の実フレーム数から決まります。次の例をデモで実行すると 10 秒後に曲が切り替わります。
 
 ```json
@@ -165,6 +167,12 @@ python3 scripts/v2/run.py --boots 3
 ### Buildroot で Host・Target の起動と復旧を確認する（V3）
 
 [ビルド手順と判定方法](docs/d100-validation.md#v3-buildroot)に従い、ARM64 の Linux と各役割の ext4 を作ります。基準版、新版、保存した基準版の順に計 6 回起動し、systemd の自動起動と仮想 ALSA の PCM を照合します。[GitHub Actions](.github/workflows/v3.yml) でも実行できます。ゲストは検査後に自動終了します。Pi 5 への書き込みや実機 DAC の再生には使えません。
+
+### 仮想 LAN で操作画面の再接続と通信障害を確認する（V4）
+
+[操作画面の試験](.github/workflows/v4-browser.yml)では、縦画面で再生操作と障害復旧を試し、横画面でブラウザだけを実時間で 30 分間オフラインにします。[通信試験](.github/workflows/v4-network.yml)では、片方向 20 ms の遅延、1% の損失、Target 停止、音源共有の切断を個別に再現します。どちらも GitHub Actions から手動実行できます。通常の CI でも、Target の応答待ちで再生位置が進まないことを両 CPU アーキテクチャで確認します。
+
+[再現手順と実測値](docs/d100-validation.md#v4-lan)には、すべての PCM が届いたかに加え、遅延や損失を加えた 5 分間に何秒分届いたかを記録しています。
 
 ## バージョン管理
 

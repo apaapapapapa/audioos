@@ -44,3 +44,9 @@ track 80 9.032315046 9.032314766 804300 9 4 4 441 0 0 0 57259526 0 753521 17337 
 album 80 9.032663466 9.03266369 804300 9 4 4 441 0 0 0 56587427 0 252246 12137 12137
 track 500 9.030993288 9.030993367 804300 9 4 4 441 0 0 0 478236100 0 813761 16056 16056
 album 500 9.031610706 9.03161069 804300 9 4 4 441 0 0 0 476923416 0 257896 27241 27241
+
+V6-04 / scripts/v6/capacity.py / development Linux x86-64 / Host-only + Target over loopback
+12 x 300 s at 48000 Hz, stereo 16-bit, sparse WAV. PCM capacity test only. Played excerpts.
+PCM budget 1073741824 bytes, loaded 691200000 bytes. Rejected 4147200000 bytes before and during playback (HTTP 413).
+After unlinking all album files: paused track 7, selected track 12 in the same queue. Marker at expected byte 111360.
+Host RSS KiB (single observation): 2196 before, 677248 loaded, 2224 stopped. PCM bytes after stop: 0.

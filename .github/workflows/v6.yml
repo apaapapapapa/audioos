@@ -38,6 +38,8 @@ jobs:
           bash scripts/v4/build.sh
           pnpm install --frozen-lockfile
           pnpm build
+      - name: Verify a one-hour album and reject an oversized replacement
+        run: python3 -B scripts/v6/capacity.py
       - name: Test the three sources with the packaged Host and Target on loopback
         run: |
           export V4_CHROMIUM="$(command -v google-chrome)"

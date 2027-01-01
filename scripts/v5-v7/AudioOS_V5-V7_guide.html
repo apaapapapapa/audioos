@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AudioOS V5〜V7 ｜ 手元試験ガイド</title>
+<style>
+:root{--ink:#152d38;--sub:#526873;--paper:#fff;--bg:#f0f4f3;--green:#006c62;--line:#d5e1df;--accent:#84ebce}
+*{box-sizing:border-box}body{font:16px/1.85 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans CJK JP",sans-serif;color:var(--ink);background:var(--bg);margin:0;overflow-wrap:anywhere}
+main{max-width:950px;margin:auto;padding:30px 24px 64px}header{background:#102e3c;color:white;border-radius:19px 19px 0 0;padding:34px 44px 32px}header p{color:#d6e6e8;margin:0}header b{color:var(--accent);font:600 13px/2 system-ui;letter-spacing:.09em}
+h1{font-size:clamp(27px,4.5vw,40px);line-height:1.42;margin:14px 0 9px;letter-spacing:-.02em}
+h2{display:flex;align-items:baseline;gap:14px;font-size:1.42rem;line-height:1.55;margin:0 0 17px}h2 small{font:700 15px/1 ui-monospace,monospace;color:var(--green);letter-spacing:.045em}
+h3{margin:23px 0 7px;font-size:1.06rem}a{color:var(--green);text-decoration-thickness:1px;text-underline-offset:4px}nav{background:#d8ebe6;display:flex;flex-wrap:wrap;gap:8px 23px;padding:13px 44px;font-size:.9rem;font-weight:600}nav a{text-decoration:none}
+section{background:white;margin:0;border-top:1px solid var(--line);padding:32px 44px}section:last-of-type{border-radius:0 0 19px 19px}p{margin:9px 0 16px}p:last-child{margin-bottom:0}ul,ol{padding-left:1.35em;margin:9px 0}li{margin:5px 0}strong{color:var(--green)}.dim,footer{font-size:.89rem;color:var(--sub)}footer{margin:18px 0 0;text-align:center}
+pre{background:#132e3b;padding:15px 16px;border-radius:9px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;color:#eefbfa;margin:10px 0 15px;white-space:pre-wrap}
+code,pre{font:14px/1.8 ui-monospace,"SFMono-Regular",Consolas,monospace}
+code{overflow-wrap:anywhere;word-break:break-word;min-width:0}
+p code,li code,td code{background:#edf4f3;color:#14453f;padding:2px 5px;border-radius:4px}
+button{color:#ccfff4;background:#254655;border:1px solid #587783;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;white-space:nowrap}
+button:hover{background:#075e58}.notice,.warn{padding:12px 18px;border-left:4px solid #108772;background:#e9f6f2;margin:15px 0}.warn{border-color:#d88c26;background:#fff5df;color:#573f20}.clock{font-variant-numeric:tabular-nums;white-space:nowrap}
+table{border-collapse:collapse;width:100%;font-size:.92rem;text-align:left;line-height:1.65;margin:14px 0 16px}
+th,td{border-bottom:1px solid var(--line);padding:10px 11px;vertical-align:top}th{color:#3d5660;background:#f2f7f6;font-size:.86rem}td:first-child{font-weight:600}summary{cursor:pointer;color:var(--green);font-weight:600}details{margin:12px 0;padding:11px 15px;border:1px solid var(--line);border-radius:8px}
+@media(max-width:650px){body{font-size:15px}main{padding:0 0 32px}header,section{padding:25px 17px;border-radius:0}nav{padding:10px 17px;gap:7px 16px}h2{font-size:1.24rem}th,td{padding:9px 6px;font-size:13px}pre,code{font-size:12px}pre{padding:10px;gap:6px}button{padding:4px 7px}details{padding:10px}.clock{white-space:normal}footer{padding:0 14px}}
+@media print{main{padding:0}header,section,nav,pre{color:#162c36;background:white;padding:8px 2px}nav,button{display:none}header p,header b{color:#254655}body{font-size:10pt}tr,pre,h2,h3,details{break-inside:avoid}h2,h3{break-after:avoid}section{margin:8px 0}pre{border:1px solid #aaa}details:not([open]) > :not(summary){display:block}}
+</style>
+<main>
+<header><b>AUDIOOS　 /　V5 — V7　　　2027.01.02</b>
+<h1>手元のLinuxで再生を検証する</h1>
+<p>V5の8時間連続再生を判定し、同じ端末でRAM再生時の枯渇とCPUの実行遅延を調べます。標準コースは仮想ALSAを使うため、DACを接続する必要はありません。</p></header>
+<nav><a href="#start">開始</a><a href="#plan">試験順</a><a href="#watch">途中・終了</a><a href="#judge">判定</a><a href="#more">追加試験</a><a href="#usb">USB確認</a></nav>
+<section id="start"><h2><small>01</small>明日の開始手順</h2>
+<p><strong>9時間ほど連続で使える状態</strong>にしてから開始します。音源時間は8時間21分1秒です。再現試験で枯渇した場合は、最大16分の比較と集計時間が加わります。</p>
+<ol><li>PCに直接起動した<strong>Ubuntu 24.04の64 bit版</strong>を推奨します。Intel・AMDのx86-64とARM64に対応します。WindowsのWSL、VM、コンテナは比較用として区別します。</li>
+<li>AC電源を接続し、スリープ、蓋を閉じたときの休止、自動再起動を避けます。他のAudioOS試験、ビルド、重い処理を終了し、測定中はネットワーク機器の構成を固定してください。</li>
+<li><b>AudioOS_V5-V7.zip</b> をLinuxのホームフォルダー配下に展開します。中の <code>packages</code> にある4つのZIPはそのままにします。<code>start.py</code> があるフォルダーを開き、右クリックして「端末で開く」を選びます。</li></ol>
+<h3>事前確認</h3><pre><code>python3 start.py check</code></pre>
+<p>Python 3.10以上、ALSAランタイム、/proc、TCP 8787の空き、ディスク空き1 GiB以上、実行権限、CPUと配布物の一致を確認します。使用可能メモリも1 GiB以上を推奨します。仮想環境の判別は補助情報です。</p>
+<h3>事前確認が通ったら開始</h3>
+<pre><code>python3 start.py day</code></pre>
+<p class="notice">これで標準コースが最後まで順に動きます。起動した端末は閉じないでください。ソフトのビルドや、GitHubへのログインは不要です。</p>
+<details><summary>16秒または約5分で先に動作を確かめたい場合</summary>
+<p>起動だけなら次のコマンドです。V5で4秒、V7で各方式4秒を再生します。</p><pre><code>python3 start.py boot</code></pre>
+<p>切替、RAM保持、予備比較までを5分1秒で確認する場合はこちらです。短縮版と標準版は別の試験として記録します。</p><pre><code>python3 start.py quick</code></pre></details>
+<details><summary>環境の不足、スリープ、端末切断が心配な場合</summary>
+<p>Ubuntu 24.04で依存パッケージが不足するときだけ、パッケージ管理者の権限で準備します。試験自体は一般ユーザーで実行します。</p>
+<pre><code>sudo apt update
+sudo apt install python3 libasound2t64</code></pre>
+<p>systemdのスリープ抑止を使える端末では、上の <code>day</code> の代わりに以下を実行できます。権限エラー時はデスクトップの電源設定を確認し、通常のコマンドに戻します。蓋は開けたままにします。</p>
+<pre><code>systemd-inhibit --what=sleep:idle --mode=block --why=AudioOS python3 start.py day</code></pre>
+<p>SSHを使う場合は先に <code>tmux new -s audioos</code> でセッションを開き、その中で実行します。再接続は <code>tmux attach -t audioos</code> です。電源断や再起動には対応できません。</p>
+<p>TCP 8787が使用中なら以前のHostを確認します。実行不可の媒体やWindowsの共有フォルダーを避け、ZIPをLinuxのホームにコピーしてから展開し直してください。</p></details>
+</section>
+<section id="plan"><h2><small>02</small>標準コースの順番</h2>
+<table><thead><tr><th>工程</th><th>音源時間</th><th>確認する内容</th></tr></thead><tbody>
+<tr><td>V5 起動・切替</td><td class="clock">2分35秒</td><td>4形式を確認し、151曲で同形式の再オープン100回、異レートへの切替50回を照合。</td></tr>
+<tr><td>V5 連続再生</td><td class="clock"><b>8時間</b></td><td>v1.1.0のHost。逐次再生・80 ms、CPU固定なし。1プロセスで4曲を60周。</td></tr>
+<tr><td>V6 RAM機能</td><td class="clock">38秒</td><td>v1.2.0のHost。1 MiB制限時のHTTP 413と既存キュー維持を確認。1曲・アルバム各80 / 500 msで再生中の読取と終端解放を照合。</td></tr>
+<tr><td>V7 予備比較</td><td class="clock">1分48秒</td><td>逐次、1曲RAM、アルバムRAMを順番を変えて3組。各12秒、計9試行。</td></tr>
+<tr><td>V7 再現試験</td><td class="clock">16分</td><td>1曲RAM、アルバムRAMの順に、各120秒の4曲を1周ずつ再生。前回の2曲目の119.42秒地点も通る。</td></tr>
+</tbody></table>
+<p>V6では8種類の試験用WAVから9曲を構成します。先読み後に今回生成した一時ファイルだけを空にし、PCMが最後まで一致するか、同じ曲を重複保持していないかを検査します。個人の音源は使いません。</p>
+<p>V7の4曲は44.1 kHz / 16 bit、48 kHz / 16 bit、96 kHz / 24 bit、192 kHz / 24 bitのステレオです。再生中のワーカーがファイルを読んだ回数とバイト数は、RAM方式ではいずれも0が合格条件です。OSのディスク読取量は別の指標です。</p>
+<div class="notice"><b>枯渇したとき</b>　8時間試験は該当曲を記録してから不合格になります。独立した後続工程は継続します。標準コースの最後にある8分のRAM再現試験で枯渇した場合だけ、その方式の500 ms比較を1回追加します。ほかの異常や中断ではコースを止めます。</div>
+</section>
+<section id="watch"><h2><small>03</small>進捗を見る・結果を回収する</h2>
+<p>同じフォルダーで別の端末を開きます。曲数は各曲の再生完了時に増えます。120秒の曲では2分程度、同じ曲数が表示されます。</p>
+<pre><code>python3 start.py status</code></pre>
+<p>通常終了またはCtrl+Cの後に、<code>results/日時-コース名.zip</code> ができます。例えば標準コースなら末尾が <code>-day.zip</code> のファイルです。<strong>解析を依頼するときは、この結果ZIPをそのまま添付</strong>してください。実行用ZIPとは別のファイルです。</p>
+<table><tr><th>ファイル</th><th>見る場所</th></tr>
+<tr><td>report.md</td><td>まず各工程の判定、完了曲数、枯渇回数、最小残量、独立タイマーの最大遅れを確認。</td></tr>
+<tr><td>trials.csv</td><td>試行ごとのCPU、最大RSS、PCM保持量、読み取り量、p99.9、最大処理時間。空欄は未測定。</td></tr>
+<tr><td>incidents.json</td><td>枯渇した曲・フレーム、発生段階、待機時間、枯渇時間、独立タイマーとの重なり。空の配列なら詳細行なし。</td></tr>
+<tr><td>session.json</td><td>実行環境、キットの識別値、試験順。開始・終了はUTC。フォルダー名は端末の時刻。</td></tr>
+<tr><td>各工程の記録</td><td>runner.log、timer.csv、data内のhost.log、events.txt、times.binなど。V7は準備・再生別のphases.jsonlも保存。</td></tr></table>
+<h3>再起動や端末切断でZIPがなかった場合</h3>
+<p>同じ端末に戻り、新しい試験を始める前に次を実行します。</p>
+<pre><code>python3 start.py collect</code></pre>
+<p>すでに別の試験を始めた場合は、その終了後に <code>--session</code> と対象のフォルダー名を指定します。結果フォルダーが残っている場合に限り回収できます。途中で切れた試験は冒頭からやり直します。</p>
+<p class="dim">結果にはカーネルやCPU構成などの環境情報、エラー時にローカルパスが含まれる場合があります。音源やバイナリは結果ZIPに含めません。自動送信はありません。</p>
+</section>
+<section id="judge"><h2><small>04</small>合否と枯渇ログの読み方</h2>
+<p><strong>PASS</strong> はその工程を完了、<b>FAIL</b> は検査失敗または実行異常、<b>INCOMPLETE</b> は中断・休止などによる判定保留です。終了コードは順に0、1、2です。事前確認エラーも2です。</p>
+<p>V5標準判定には切替試験と80 ms連続試験の両方が必要です。1回の耐久試験につき、壁時計・単調時計の両方で28,800〜28,830秒、240曲、2,736,720,000フレーム、処理時間1,439,760件、レート変更239回を照合します。PCM不一致、バッファ枯渇、予期しない停止、記録欠落は各0件、最小残量は正の値であることを確認します。</p>
+<p class="warn"><b>標準コースにはV7の8時間判定を含めません。</b> V7の各方式は必要に応じて別々に8時間ずつ実行します。短い試験の合算や500 msでの成功を、80 msの合格に置き換えません。</p>
+<table><tr><th>ログの段階</th><th>次に確認すること</th></tr>
+<tr><td>device-wait</td><td>PCM照合後の仮想出力待ち。独立タイマーの遅れと同時なら、CPUが実行できなかった可能性も調査。Hostなしの対照試験で比較。</td></tr>
+<tr><td>before-transfer</td><td>転送関数に入る前の遅れ。再生ワーカーの読み込み、CPU待ち、供給処理の最大時間を確認。</td></tr>
+<tr><td>compare</td><td>照合中に残量が0。照合時間と実行停止、直前のキュー残量を確認。</td></tr>
+</table>
+<p>RAMに全曲を保持しても、仮想出力への転送は20 ms単位です。80 msのキューで次のブロックが入る予定時刻から空になるまでの余裕は60 msです。前回は19.85 msの待機予定に対して受付まで167.22 msかかり、枯渇は87.37 msでした。</p>
+<p>監視用プロセスは20 ms刻みで起床し、2 ms以上遅れた点と約1秒ごとの標本を保存します。stealはOS全体の集計です。タイマーとの重なりだけで仮想化が原因とは確定できません。観測の影響を切り分ける場合は同じコースに <code>--no-timer</code> を付けて別に実行します。</p>
+</section>
+<section id="more"><h2><small>05</small>必要な試験だけを追加する</h2>
+<p>下表の名前を <code>python3 start.py</code> の後ろに1つ指定します。各回の結果は別々のフォルダーとZIPになります。</p>
+<table><tr><th>コース名</th><th>時間</th><th>目的</th></tr>
+<tr><td>switch</td><td>151秒</td><td>同形式再オープンとレート切替。</td></tr>
+<tr><td>v5 / v5-500</td><td>各8時間</td><td>V5の80 msまたは別条件500 msの耐久試験のみ。</td></tr>
+<tr><td>after</td><td>18分26秒</td><td>V5の試験が済んでいる場合に、V6、V7予備比較、RAM再現試験を実行。</td></tr>
+<tr><td>v6 / pilot</td><td>38秒 / 108秒</td><td>V6のRAM機能またはV7予備比較。</td></tr>
+<tr><td>ram</td><td>16分</td><td>1曲RAMとアルバムRAMの再現。day、afterと同じ500 ms追加条件。</td></tr>
+<tr><td>track-80 / album-80<br>track-500 / album-500</td><td>各8分</td><td>指定した1方式・1条件だけを測定。自動再試験なし。</td></tr>
+<tr><td>control</td><td>2分</td><td>Hostを使わずCから仮想ALSAに48 kHz / 16 bitを出力。80 ms固定。このコースだけCコンパイラのccが必要。</td></tr>
+<tr><td>compare / buffers</td><td>4時間30分 / 3時間</td><td>V7の3方式×3組またはV5の80 / 500 ms×3組。どちらも1試行30分。</td></tr>
+<tr><td>v7-track / v7-album / v7-streaming</td><td>各8時間</td><td>V7の1曲RAM、アルバムRAM、逐次の各耐久試験。いずれも80 ms。</td></tr></table>
+<h3>同じ端末で枯渇が続いた場合</h3>
+<pre><code>python3 start.py control</code></pre>
+<p>対照試験も仮想ALSAは共通です。両方で遅れた場合は環境と共通の出力処理、Hostだけで繰り返した場合は再生経路を優先して調べます。VMと比較する場合は、同じ端末・同じZIP・同じ設定で、同じ試験を1回ずつ実行します。</p>
+<p class="dim">Ubuntuでccが不足している場合は、必要なときだけ <code>sudo apt install build-essential</code> で準備します。対照試験は別の時間帯の観測です。2分で再現しなくても環境の影響は残り得ます。</p>
+</section>
+<section id="usb"><h2><small>06</small>任意のUSB確認　D-100など</h2>
+<p><strong>標準コースと完全に別の作業です。</strong> 仮想試験が終了してから行います。D-100をUSB入力に切り替え、出力に使う機器を確認します。アンプをミュートし、最初は一覧だけを表示します。</p>
+<pre><code>python3 usb.py</code></pre>
+<p>一覧のうち、対象のUSB DACに一致する <code>CARD_ID</code> と <code>DEVICE</code> を手元で確認します。不明な場合や候補がない場合は送出せずに終了してください。</p>
+<details><summary>対象を確認したので無音で接続を試す場合</summary>
+<p>オーディオを使う他のアプリを終了し、下の <code>CARD_ID</code> と <code>DEVICE</code> を一覧で確認した対象の値に置き換えます。</p>
+<pre><code>python3 usb.py --silence CARD_ID DEVICE --bits 16</code></pre>
+<p>指定したUSB再生先だけに、v1.2.0のHostから48 kHz・ステレオの全ゼロPCMを6秒間送ります。48 kHzで対応する形式を選びます。<code>S16_LE</code> は16、<code>S24_3LE</code> は24、<code>S32_LE</code> は32です。対応しない形式や使用中の機器では失敗するため、原因を確認してください。</p>
+<p><code>results/usb-日時/usb.json</code> と <code>host.log</code> に別途記録します。実際のレート・ビット形式・period・bufferのフレーム数、動作状態を照合し、DAC側も48 kHzでロックするかを確認してください。受信内容の完全一致、聴感、全XRUNの検出、長時間の安定性はこの確認の対象外です。</p></details>
+<p class="warn">仮想試験で使うフレーム照合用の信号は試聴用ではありません。実機に送らないでください。USB確認用のプログラムは、別に生成した無音データだけを使用します。</p>
+<h3>ビルドと判定基準</h3>
+<p class="dim">本キットはリポジトリの実行バイナリと試験用モジュールを変更せずに使用します。V6は容量超過と再生中の保持・解放を確認する手元向けの抜粋です。全画面操作・分離構成・60分相当の容量試験は含みません。今回の実行環境ではLinux x86-64で検証し、ARM64は配布物の整合性を確認しています。</p>
+<p class="dim"><a href="https://github.com/apaapapapapa/audioos/actions/runs/52987918683">V5試験キット</a>　／　<a href="https://github.com/apaapapapapa/audioos/actions/runs/53092692724">V7試験キット</a>　／　<a href="https://github.com/apaapapapapa/audioos/blob/f2dab5f33c815350438d2c27deb72e75e661b095/docs/d100-validation.md#v5-standalone">評価計画</a>　／　<a href="https://github.com/apaapapapapa/audioos/blob/f2dab5f33c815350438d2c27deb72e75e661b095/docs/evidence/v7-endurance-2027-01-01.txt#L21-L31">前回の測定記録</a></p>
+</section>
+<footer>AudioOS　•　Linux x86-64 / ARM64　•　2027年1月2日 手元試験版</footer>
+</main>
+<script>
+for(const pre of document.querySelectorAll("pre")){
+ const code=pre.querySelector("code")
+ const button=document.createElement("button")
+ button.textContent="コピー"
+ button.onclick=async()=>{
+   try{
+    await navigator.clipboard.writeText(code.textContent)
+    button.textContent="コピー済み"
+   }catch(e){
+    const range=document.createRange()
+    range.selectNodeContents(code)
+    getSelection().removeAllRanges()
+    getSelection().addRange(range)
+    button.textContent="選択中"
+   }
+   setTimeout(()=>button.textContent="コピー",1800)
+ }
+ pre.append(button)
+}
+window.addEventListener("beforeprint",()=>document.querySelectorAll("details:not([open])").forEach(x=>{x.open=true;x.dataset.print="1"}))
+window.addEventListener("afterprint",()=>document.querySelectorAll("details[data-print]").forEach(x=>{x.open=false;delete x.dataset.print}))
+</script>
+</html>

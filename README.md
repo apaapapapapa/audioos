@@ -16,7 +16,22 @@ iPad の Web アプリから操作する Linux 向けネットワークトラン
 - 再生、一時停止、再開、停止、曲送りに対応します。一時停止では送信済みのフレームを再生し終えてから止まります。曲ごとに出力を開き直すため、ギャップレス再生には未対応です。
 - FLAC、DSD、WAVE_FORMAT_EXTENSIBLE、NAS の自動探索は未実装です。配布用アーカイブは既存の Linux に組み込む実行ファイルと設定です。[V3 の QEMU 用イメージ](docs/d100-validation.md#v3-buildroot)は検証用に別途ビルドします。
 
+## Ubuntu で手元試験を始める
+
+Ubuntu 24.04 以降の x86-64 / ARM64 で、リポジトリ直下から一般ユーザーで実行します。最初のコマンドは不足パッケージの導入と事前確認、次は約 16 秒の起動試験です。USB DAC は使いません。
+
+```bash
+bash scripts/ubuntu.sh test
+python3 scripts/v5-v7/start.py boot
+```
+
+[Ubuntu の準備と実行手順](docs/ubuntu.md) ／ [V5〜V7 の試験一式](scripts/v5-v7/) ／ [オフライン用手順書](scripts/v5-v7/AudioOS_V5-V7_guide.html)
+
+標準コースは `python3 scripts/v5-v7/start.py day` で開始します。V5 の 8 時間連続試験を含みます。V7 の方式別 8 時間試験は別コースです。
+
 ## 開発環境
+
+Ubuntu では `bash scripts/ubuntu.sh dev` でツールと依存関係を準備し、作業する端末ごとに `source .audioos/env.sh` を実行します。QEMU、Buildroot、ブラウザ試験などの追加機能は [Ubuntu の準備と実行手順](docs/ubuntu.md) を参照してください。
 
 Linux 上で Rust（[rust-toolchain.toml](rust-toolchain.toml)）、Node.js（[.node-version](.node-version)）、pnpm（[package.json](package.json)）を使用します。Debian / Ubuntu の例です。
 

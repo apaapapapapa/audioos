@@ -13,3 +13,8 @@ coverage/
 .env.*
 !.env.example
 .DS_Store
+
+# Local setup and field measurements
+/.audioos/
+/scripts/v5-v7/results/
+__pycache__/

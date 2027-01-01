@@ -1,0 +1,76 @@
+name: Ubuntu setup and V5-V7 kit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ubuntu.yml"
+      - "scripts/ubuntu.sh"
+      - "scripts/v5-v7/**"
+      - "rust-toolchain.toml"
+      - ".node-version"
+      - "package.json"
+
+permissions:
+  contents: read
+
+jobs:
+  kit:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check options without installing anything
+        run: |
+          bash -n scripts/ubuntu.sh
+          bash scripts/ubuntu.sh test --dry-run
+          bash scripts/ubuntu.sh dev --vm --browser --network --dry-run
+          if bash scripts/ubuntu.sh test --vm; then exit 1; fi
+          test ! -e .audioos
+          test ! -e scripts/v5-v7/results
+      - name: Verify both preflight runs and boot the offline kit
+        run: |
+          bash scripts/ubuntu.sh test
+          bash scripts/ubuntu.sh test --control
+          python3 scripts/v5-v7/start.py boot
+          python3 scripts/v5-v7/start.py status
+          test ! -e .audioos
+          test -z "$(git status --porcelain)"
+
+  development:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Set up twice and check the resulting shell
+        run: |
+          bash scripts/ubuntu.sh dev
+          bash scripts/ubuntu.sh dev
+          source .audioos/env.sh
+          test "$(node -v)" = "v$(cat .node-version)"
+          test "pnpm@$(pnpm --version)" = "$(node -p "require('./package.json').packageManager")"
+          cargo check --workspace --locked
+          pnpm build
+          git diff --exit-code
+      - name: Check the optional cross and browser tools on manual runs
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          bash scripts/ubuntu.sh dev --vm --browser --network
+          source .audioos/env.sh
+          rustup target list --installed | grep -Fx aarch64-unknown-linux-gnu
+          qemu-system-aarch64 --version
+          python3 -m playwright --version

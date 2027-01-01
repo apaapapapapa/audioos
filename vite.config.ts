@@ -9,5 +9,8 @@ export default defineConfig({
   server: { proxy },
   preview: { proxy },
   lint: { options: { typeAware: true, typeCheck: true } },
-  fmt: { ignorePatterns: ["web/dist/**", "target/**", "pnpm-lock.yaml"] },
+  // The offline kit (including its HTML guide) is checked against SHA256SUMS.
+  fmt: {
+    ignorePatterns: ["web/dist/**", "target/**", "pnpm-lock.yaml", "scripts/v5-v7/**"],
+  },
 });

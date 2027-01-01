@@ -1,21 +1,38 @@
-AudioOS V7-04, 2027-01-01 JST, first 120 s per attempted source at this checkpoint
+AudioOS V7-04 / 2027-01-01 JST / Linux x86-64 6.18.64
 Commit fa7c50a935c9bfc56ac2ef873812265c1e7a7ea7
-Standalone Linux x86-64 6.18.64, unpinned, 80 ms, V7 instrumented clock
+Standalone, unpinned, 80 ms, 20 ms blocks, 120 seconds per track
 Host sha256 ab626df24651babd8e2274f96a959f3c3a37796910e3bce96395d5f93b876ef2
-Clock sha256 4d4e6dea1d384a5b8cba7ed7fc1cac6cbdbdbb5e5bf689c907052b0f19207f1e
+V7 ALSA clock sha256 4d4e6dea1d384a5b8cba7ed7fc1cac6cbdbdbb5e5bf689c907052b0f19207f1e
 OS steal ticks at 100 Hz, system-wide across all vCPUs.
-Only track 1 of 240 is shown. Do not aggregate partial runs into an endurance pass.
-events.txt fields use the V5 clock schema in docs/d100-validation.md.
-The V5 prefix on underrun lines comes from the clock shared by both harnesses.
+Checkpoint only. A failed track ends the trial. Do not aggregate partial playback into an endurance pass.
+events.txt uses the V5 clock schema. The V5 log prefix identifies the shared clock.
+Per-track service p999 and maximum, buffer margin and starvation are in ns.
+reads is worker_syscr. read_bytes is Linux process storage read accounting.
+SHA-256 covers the native uint64 time samples for the completed tracks included here.
 
-
-streaming, FAIL
+streaming / 1 of 240 tracks / FAIL
+times.bin prefix sha256 110e19db52f2862e63f8607ca4971a57c0bf0fb0713423f76db2d489344eac16
 1 1 44100 16 5292000 3956299464712 4076304246618 0 1 4648274 5999 80
+V5 underrun track=1 frame=1653750 stage=device-wait late_ns=4648274 service_ns=31228 compare_ns=1211 wait_ns=84271645
+track 1 {"p999":1498911,"maximum":10912105,"reads":6000,"read_bytes":0,"margin":0,"shortages":1,"late":4648274,"frames":5292000}
 {"seq":1,"key":1,"phase":"prepare","counts":{"read_bytes":0,"write_bytes":0,"rchar":995,"wchar":0,"syscr":8,"syscw":0,"worker_rchar":995,"worker_syscr":8,"system_irq":3,"system_softirq":4,"system_steal_ticks":0,"lo_rx":8454,"lo_tx":8454,"other_rx":0,"other_tx":0,"voluntary":2,"involuntary":0,"elapsed_ns":1241381,"cpu_ns":800885},"rss_kib":2796,"observer_ns":664176}
 {"seq":1,"key":1,"phase":"play","counts":{"read_bytes":0,"write_bytes":53248,"rchar":21168000,"wchar":48849,"syscr":6000,"syscw":6,"worker_rchar":21168000,"worker_syscr":6000,"system_irq":30218,"system_softirq":16817,"system_steal_ticks":493,"lo_rx":1586,"lo_tx":1586,"other_rx":0,"other_tx":0,"voluntary":5996,"involuntary":8,"elapsed_ns":120007431861,"cpu_ns":684919824},"rss_kib":2880,"observer_ns":7564472}
-V5 underrun track=1 frame=1653750 stage=device-wait late_ns=4648274 service_ns=31228 compare_ns=1211 wait_ns=84271645
 
-track, partial only
+track / 2 of 240 tracks / FAIL
+times.bin prefix sha256 1d4f3637d9fb9553392d7a14a7a4e07668d108de424919c8588e7daff05d27ba
 1 1 44100 16 5292000 4076692464133 4196692589909 20236013 0 0 5999 80
+2 2 48000 16 5760000 4196744324551 4316831939776 0 1 87371246 5999 80
+V5 underrun track=2 frame=5732160 stage=device-wait late_ns=87371246 service_ns=14592 compare_ns=2023 wait_ns=167218387
+track 1 {"p999":1339480,"maximum":2797960,"reads":0,"read_bytes":0,"margin":20236013,"shortages":0,"late":0,"frames":5292000}
+track 2 {"p999":1755676,"maximum":4528692,"reads":0,"read_bytes":0,"margin":0,"shortages":1,"late":87371246,"frames":5760000}
 {"seq":1,"key":1,"phase":"prepare","counts":{"read_bytes":0,"write_bytes":0,"rchar":21168995,"wchar":318,"syscr":89,"syscw":2,"worker_rchar":21168995,"worker_syscr":89,"system_irq":80,"system_softirq":36,"system_steal_ticks":1,"lo_rx":8868,"lo_tx":8868,"other_rx":0,"other_tx":0,"voluntary":3,"involuntary":0,"elapsed_ns":74184686,"cpu_ns":73792950},"rss_kib":23528,"observer_ns":883709}
 {"seq":1,"key":1,"phase":"play","counts":{"read_bytes":0,"write_bytes":53248,"rchar":0,"wchar":48419,"syscr":0,"syscw":3,"worker_rchar":0,"worker_syscr":0,"system_irq":32099,"system_softirq":17875,"system_steal_ticks":471,"lo_rx":1177,"lo_tx":1177,"other_rx":0,"other_tx":0,"voluntary":5993,"involuntary":7,"elapsed_ns":120000526002,"cpu_ns":684941082},"rss_kib":23612,"observer_ns":2259803}
+{"seq":2,"key":2,"phase":"prepare","counts":{"read_bytes":8372224,"write_bytes":0,"rchar":23040064,"wchar":0,"syscr":93,"syscw":0,"worker_rchar":23040064,"worker_syscr":93,"system_irq":91,"system_softirq":58,"system_steal_ticks":1,"lo_rx":0,"lo_tx":0,"other_rx":0,"other_tx":0,"voluntary":8,"involuntary":0,"elapsed_ns":48309023,"cpu_ns":46242295},"rss_kib":25444,"observer_ns":795715}
+{"seq":2,"key":2,"phase":"play","counts":{"read_bytes":0,"write_bytes":57344,"rchar":0,"wchar":48539,"syscr":0,"syscw":4,"worker_rchar":0,"worker_syscr":0,"system_irq":36739,"system_softirq":21887,"system_steal_ticks":723,"lo_rx":1021,"lo_tx":1021,"other_rx":0,"other_tx":0,"voluntary":5992,"involuntary":3,"elapsed_ns":120090304410,"cpu_ns":735647854},"rss_kib":25388,"observer_ns":21880403}
+
+album / 1 of 240 tracks / incomplete
+times.bin prefix sha256 3ac1e19617b611e9a45ec70b4c9b9c56e954839a1678b09f2ab63846e99961fc
+1 1 44100 16 5292000 4318602114003 4438602267721 5505177 0 0 5999 80
+track 1 {"p999":1123932,"maximum":7096843,"reads":0,"read_bytes":0,"margin":5505177,"shortages":0,"late":0,"frames":5292000}
+{"seq":1,"key":1,"phase":"prepare","counts":{"read_bytes":4096,"write_bytes":0,"rchar":251569127,"wchar":318,"syscr":981,"syscw":2,"worker_rchar":251569127,"worker_syscr":981,"system_irq":446,"system_softirq":129,"system_steal_ticks":28,"lo_rx":8868,"lo_tx":8868,"other_rx":0,"other_tx":0,"voluntary":4,"involuntary":15,"elapsed_ns":962320651,"cpu_ns":954494722},"rss_kib":248448,"observer_ns":805550}
+{"seq":1,"key":1,"phase":"play","counts":{"read_bytes":0,"write_bytes":53248,"rchar":0,"wchar":48419,"syscr":0,"syscw":3,"worker_rchar":0,"worker_syscr":0,"system_irq":27458,"system_softirq":16203,"system_steal_ticks":408,"lo_rx":1178,"lo_tx":1178,"other_rx":0,"other_tx":0,"voluntary":5994,"involuntary":0,"elapsed_ns":120001065770,"cpu_ns":610780819},"rss_kib":248532,"observer_ns":5496256}

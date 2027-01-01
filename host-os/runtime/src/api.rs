@@ -1,5 +1,5 @@
 //! The Host owns the controller API. No web framework enters the engine or the Target.
-use crate::playback::{Action, Playback, Recording};
+use crate::playback::{Action, MAX_TRACKS, Playback, Recording, Rejected, Settings, SourceMode};
 use audioos_audio_output::Route;
 use std::time::{Duration, Instant};
 use std::{
@@ -66,6 +66,11 @@ pub struct Status {
     pub duration_ms: u64,
     pub playing: bool,
     pub failed: bool,
+    pub source_mode: SourceMode,
+    pub loading: bool,
+    pub paused: bool,
+    pub memory_bytes: usize,
+    pub memory_limit_bytes: usize,
 }
 
 impl Now {
@@ -79,7 +84,7 @@ impl Now {
                     elapsed_ms: p.as_ref().map_or(0, |t| t.elapsed.as_millis() as u64),
                     duration_ms: p.as_ref().map_or(0, |t| t.length.as_millis() as u64),
                     playing: p.is_some_and(|t| t.playing),
-                    failed: false,
+                    ..Status::default()
                 }
             }
             Self::Live(status, position) => {
@@ -94,15 +99,28 @@ impl Now {
     }
 }
 
-async fn submit(live: &Playback, action: Action) -> Result<Json<Status>, StatusCode> {
-    let status = live
-        .request(action)
-        .await
-        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+type Reply = Result<(StatusCode, Json<Status>), StatusCode>;
+
+async fn submit(live: &Playback, action: Action) -> Reply {
+    let status = live.request(action).await.map_err(|err| match err {
+        Rejected::Busy => StatusCode::CONFLICT,
+        Rejected::Capacity => StatusCode::PAYLOAD_TOO_LARGE,
+        Rejected::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+    })?;
     if status.failed {
         return Err(StatusCode::BAD_GATEWAY);
     }
-    Ok(Json(status))
+    let code = if status.loading {
+        StatusCode::ACCEPTED
+    } else {
+        StatusCode::OK
+    };
+    Ok((code, Json(status)))
+}
+
+async fn source(State(control): State<Control>, Json(mode): Json<SourceMode>) -> Reply {
+    let live = control.live.as_ref().ok_or(StatusCode::CONFLICT)?;
+    submit(live, Action::Select(mode)).await
 }
 
 async fn status(State(control): State<Control>) -> impl IntoResponse {
@@ -112,12 +130,9 @@ async fn status(State(control): State<Control>) -> impl IntoResponse {
     )
 }
 
-async fn queue(
-    State(control): State<Control>,
-    Json(input): Json<Queue>,
-) -> Result<Json<Status>, StatusCode> {
+async fn queue(State(control): State<Control>, Json(input): Json<Queue>) -> Reply {
     if input.index >= input.tracks.len()
-        || input.tracks.len() > 256
+        || input.tracks.len() > MAX_TRACKS
         || input
             .tracks
             .iter()
@@ -149,13 +164,10 @@ async fn queue(
     let next = Player::start(tracks, input.index, Instant::now())
         .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
     control.now.send_replace(Now::Demo(next));
-    Ok(Json(control.now.borrow().snapshot()))
+    Ok((StatusCode::OK, Json(control.now.borrow().snapshot())))
 }
 
-async fn command(
-    State(control): State<Control>,
-    Json(cmd): Json<Command>,
-) -> Result<Json<Status>, StatusCode> {
+async fn command(State(control): State<Control>, Json(cmd): Json<Command>) -> Reply {
     if let Some(live) = &control.live {
         return submit(live, Action::Control(cmd)).await;
     }
@@ -168,7 +180,7 @@ async fn command(
             }
         }
     });
-    Ok(Json(control.now.borrow().snapshot()))
+    Ok((StatusCode::OK, Json(control.now.borrow().snapshot())))
 }
 
 #[derive(Serialize)]
@@ -213,15 +225,22 @@ async fn events(State(control): State<Control>) -> impl IntoResponse {
     Sse::new(updates)
 }
 
-pub fn live(mode: &'static str, route: Route, paths: Vec<PathBuf>) -> io::Result<Router> {
+pub fn live(
+    mode: &'static str,
+    route: Route,
+    paths: Vec<PathBuf>,
+    settings: Settings,
+) -> io::Result<Router> {
     let now = watch::Sender::new(Now::Live(
         Status {
             mode,
+            source_mode: settings.mode,
+            memory_limit_bytes: settings.limit,
             ..Status::default()
         },
         None,
     ));
-    let live = Some(Playback::start(route, paths, now.clone())?);
+    let live = Some(Playback::start(route, paths, settings, now.clone())?);
     Ok(router(Control { now, live }))
 }
 
@@ -237,6 +256,7 @@ fn router(control: Control) -> Router {
         .route("/api/status", get(status))
         .route("/api/events", get(events))
         .route("/api/queue", put(queue))
+        .route("/api/source", put(source))
         .route("/api/command", post(command))
         .layer(DefaultBodyLimit::max(32 * 1024))
         .with_state(control)

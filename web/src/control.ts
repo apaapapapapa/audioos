@@ -1,7 +1,14 @@
 import { createSignal, onSettled } from "solid-js";
 import { cachedCatalog, queueFrom, remember, tracks, type Catalog, type Track } from "./catalog";
 
+export type SourceMode = "streaming" | "track" | "album";
+
 interface Status {
+  sourceMode?: SourceMode;
+  loading?: boolean;
+  paused?: boolean;
+  memoryBytes?: number;
+  memoryLimitBytes?: number;
   mode: Catalog["mode"];
   failed: boolean;
   tracks?: Track[];
@@ -85,18 +92,29 @@ export function createControl() {
     };
   });
 
-  async function send(action: number | "play" | "pause" | "stop") {
+  async function send(action: number | "play" | "pause" | "stop" | SourceMode) {
     if (pending() || !connected()) return;
     setPending(true);
     setError("");
     try {
       const load = typeof action === "number";
-      const response = await fetch(load ? "/api/queue" : "/api/command", {
-        method: load ? "PUT" : "POST",
+      const source = action === "streaming" || action === "track" || action === "album";
+      const response = await fetch(load ? "/api/queue" : source ? "/api/source" : "/api/command", {
+        method: load || source ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(load ? queueFrom(action, catalog().tracks) : action),
         signal: AbortSignal.timeout(5000),
       });
+      if (response.status === 413) {
+        setError(
+          "先読み容量の上限を超えています。曲数を減らすか、停止して再生方式を変更してください。",
+        );
+        return;
+      }
+      if (response.status === 409) {
+        setError("先読みまたは再生を停止してから操作してください。");
+        return;
+      }
       if (response.status === 502) {
         setError("音声出力に失敗しました。出力先と対応フォーマットを確認してください。");
         return;

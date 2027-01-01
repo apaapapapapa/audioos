@@ -87,6 +87,10 @@ impl Wave {
         Ok(())
     }
 
+    pub fn pcm_bytes(self) -> u64 {
+        self.frames * u64::from(self.bits / 4)
+    }
+
     pub fn duration_ms(self) -> u64 {
         (self.frames * 1000).div_ceil(u64::from(self.rate))
     }
@@ -104,6 +108,7 @@ mod tests {
         let mut input = Cursor::new(FILE);
         let wave = Wave::read(&mut input).unwrap();
         assert_eq!((wave.rate, wave.frames, wave.duration_ms()), (48000, 2, 1));
+        assert_eq!(wave.pcm_bytes(), 8);
         wave.seek_frame(&mut input, 1).unwrap();
         let mut remaining = Vec::new();
         input.read_to_end(&mut remaining).unwrap();

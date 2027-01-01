@@ -1,7 +1,10 @@
 //! One blocking playback thread owns the file and sink. No per-block HTTP or UI updates.
+mod memory;
 use crate::api::{Command, Now, Status};
 use audioos_audio_output::{Format, Output, Route};
 use audioos_playback_engine::wav::Wave;
+use memory::Cache;
+pub use memory::{Settings, SourceMode};
 use serde::Serialize;
 use std::{
     fs::File,
@@ -14,6 +17,8 @@ use std::{
     },
 };
 use tokio::sync::{oneshot, watch};
+
+pub const MAX_TRACKS: usize = 256;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -28,6 +33,17 @@ pub struct Recording {
 }
 
 impl Recording {
+    fn open(&self, frame: u64) -> io::Result<File> {
+        let mut file = File::open(&self.path)?;
+        if Wave::read(&mut file)? != self.wave {
+            return Err(io::Error::other(
+                "WAV changed. Restart the Host to reload its playlist",
+            ));
+        }
+        self.wave.seek_frame(&mut file, frame)?;
+        Ok(file)
+    }
+
     fn load((index, path): (usize, PathBuf)) -> io::Result<Self> {
         let wave = Wave::read(&mut File::open(&path)?)
             .map_err(|e| io::Error::other(format!("{}: {e}", path.display())))?;
@@ -48,9 +64,16 @@ impl Recording {
 pub enum Action {
     Replace(Vec<usize>, usize),
     Control(Command),
+    Select(SourceMode),
 }
 
-type Request = (Action, oneshot::Sender<Status>);
+pub enum Rejected {
+    Busy,
+    Capacity,
+    Unavailable,
+}
+
+type Request = (Action, oneshot::Sender<Result<Status, Rejected>>);
 
 #[derive(Clone)]
 pub struct Playback {
@@ -62,9 +85,10 @@ impl Playback {
     pub fn start(
         route: Route,
         paths: Vec<PathBuf>,
+        settings: Settings,
         updates: watch::Sender<Now>,
     ) -> io::Result<Self> {
-        if !(1..=256).contains(&paths.len()) {
+        if !(1..=MAX_TRACKS).contains(&paths.len()) {
             return Err(io::Error::other(
                 "provide 1–256 WAV files, set AUDIOOS_PLAYLIST or use --demo",
             ));
@@ -83,6 +107,9 @@ impl Playback {
             index: 0,
             frame: 0,
             stream: None,
+            settings,
+            cache: Cache::default(),
+            paused: false,
         };
         std::thread::Builder::new()
             .name("playback".into())
@@ -90,18 +117,24 @@ impl Playback {
         Ok(Self { library, tx })
     }
 
-    pub async fn request(&self, action: Action) -> Option<Status> {
+    pub async fn request(&self, action: Action) -> Result<Status, Rejected> {
         let (tx, rx) = oneshot::channel();
-        self.tx.try_send((action, tx)).ok()?;
-        rx.await.ok()
+        self.tx
+            .try_send((action, tx))
+            .map_err(|_| Rejected::Unavailable)?;
+        rx.await.unwrap_or(Err(Rejected::Unavailable))
     }
 }
 
+enum Input {
+    File(File, Vec<u8>),
+    Memory(Arc<Vec<u8>>),
+}
+
 struct Stream {
-    file: File,
+    input: Input,
     output: Box<dyn Output>,
     format: Format,
-    block: Vec<u8>,
     // The source cursor can lead Worker::frame by one unconfirmed block.
     submitted: u64,
     // Only the playback thread writes this. A new stream gets its own counter so
@@ -128,12 +161,15 @@ struct Worker {
     index: usize,
     frame: u64,
     stream: Option<Stream>,
+    settings: Settings,
+    cache: Cache,
+    paused: bool,
 }
 
 impl Worker {
     fn run(mut self, rx: mpsc::Receiver<Request>) {
         loop {
-            let request = if self.stream.is_some() {
+            let request = if self.stream.is_some() || self.cache.loading() {
                 match rx.try_recv() {
                     Ok(request) => Some(request),
                     Err(mpsc::TryRecvError::Disconnected) => break,
@@ -147,8 +183,11 @@ impl Worker {
                 if reply.is_closed() {
                     continue;
                 }
-                let result = self.apply(action);
-                let _ = reply.send(self.publish(result.err()));
+                let result = self.validate(&action).map(|()| {
+                    let error = self.apply(action).err();
+                    self.publish(error)
+                });
+                let _ = reply.send(result);
             } else {
                 match self.pump() {
                     Ok(false) => {}
@@ -163,31 +202,60 @@ impl Worker {
         }
     }
 
+    fn validate(&self, action: &Action) -> Result<(), Rejected> {
+        let queue = match action {
+            Action::Select(_) if self.stream.is_some() || self.cache.loading() || self.paused => {
+                return Err(Rejected::Busy);
+            }
+            Action::Control(Command::Pause | Command::Play) if self.cache.loading() => {
+                return Err(Rejected::Busy);
+            }
+            Action::Control(Command::Play) if self.stream.is_none() => &self.queue,
+            Action::Replace(queue, _) => queue,
+            _ => return Ok(()),
+        };
+        if self.settings.fits(queue, &self.library) {
+            Ok(())
+        } else {
+            Err(Rejected::Capacity)
+        }
+    }
+
     fn current(&self) -> Option<&Recording> {
         self.queue.get(self.index).map(|i| &self.library[*i])
     }
 
     fn open(&mut self) -> io::Result<()> {
+        self.paused = false;
         let Some(record) = self.current() else {
             return Ok(());
         };
         let wave = record.wave;
-        let mut file = File::open(&record.path)?;
-        if Wave::read(&mut file)? != wave {
-            return Err(io::Error::other(
-                "WAV changed. Restart the Host to reload its playlist",
-            ));
-        }
-        wave.seek_frame(&mut file, self.frame)?;
         let format = Format {
             bits: wave.bits,
             rate: wave.rate,
         };
+        let id = self.queue[self.index];
+        let input = if self.settings.mode == SourceMode::Streaming {
+            Input::File(
+                record.open(self.frame)?,
+                vec![0; format.frame_bytes() * format.block_frames()],
+            )
+        } else if let Some(data) = self.cache.get(id) {
+            Input::Memory(data)
+        } else {
+            self.cache
+                .begin(if self.settings.mode == SourceMode::Album {
+                    &self.queue
+                } else {
+                    std::slice::from_ref(&id)
+                });
+            return Ok(());
+        };
         self.stream = Some(Stream {
-            file,
+            input,
             output: self.route.open(format)?,
             format,
-            block: vec![0; format.frame_bytes() * format.block_frames()],
             submitted: self.frame,
             position_ms: Arc::new(AtomicU64::new(self.frame * 1000 / u64::from(format.rate))),
         });
@@ -196,8 +264,18 @@ impl Worker {
 
     fn apply(&mut self, action: Action) -> io::Result<()> {
         match action {
+            Action::Select(mode) => {
+                self.settings.mode = mode;
+            }
             Action::Replace(queue, index) => {
                 self.stream = None;
+                // Skipping within the same loaded album must work with the NAS disconnected.
+                if self.settings.mode != SourceMode::Album
+                    || self.queue != queue
+                    || self.cache.loading()
+                {
+                    self.cache = Cache::default();
+                }
                 self.queue = queue;
                 self.index = index;
                 self.frame = 0;
@@ -210,12 +288,15 @@ impl Worker {
                 }
                 self.open()?;
             }
-            Action::Control(Command::Pause) => {
+            Action::Control(Command::Pause) if self.stream.is_some() => {
                 // Drain accepted frames before closing. Resume at exactly the next frame.
                 self.finish_stream()?;
+                self.paused = true;
             }
             Action::Control(Command::Stop) => {
                 self.stream = None;
+                self.cache = Cache::default();
+                self.paused = false;
                 self.index = 0;
                 self.frame = 0;
             }
@@ -234,13 +315,31 @@ impl Worker {
         Ok(())
     }
 
-    // Return true only at track boundaries. Device backpressure controls playback speed.
+    // Publish at preload completion and track boundaries. Device backpressure controls playback speed.
     fn pump(&mut self) -> io::Result<bool> {
+        if self.cache.loading() {
+            self.cache.step(&self.library, self.settings.limit)?;
+            if self.cache.loading() {
+                return Ok(false);
+            }
+            self.open()?;
+            return Ok(true);
+        }
         let total = self.current().unwrap().wave.frames;
         let stream = self.stream.as_mut().unwrap();
         let frames = (total - stream.submitted).min(stream.format.block_frames() as u64);
-        let bytes = &mut stream.block[..frames as usize * stream.format.frame_bytes()];
-        stream.file.read_exact(bytes)?;
+        let width = stream.format.frame_bytes();
+        let len = frames as usize * width;
+        let bytes = match &mut stream.input {
+            Input::File(file, block) => {
+                file.read_exact(&mut block[..len])?;
+                &block[..len]
+            }
+            Input::Memory(data) => {
+                let start = stream.submitted as usize * width;
+                &data[start..start + len]
+            }
+        };
         stream.output.write_frames(bytes)?;
         stream.submitted += frames;
         self.frame = stream.update_position();
@@ -252,6 +351,8 @@ impl Worker {
             self.index += 1;
             self.frame = 0;
             self.open()?;
+        } else {
+            self.cache = Cache::default();
         }
         Ok(true)
     }
@@ -259,6 +360,8 @@ impl Worker {
     fn publish(&mut self, error: Option<io::Error>) -> Status {
         if let Some(ref error) = error {
             self.stream = None;
+            self.cache = Cache::default();
+            self.paused = false;
             eprintln!("Playback stopped: {error}");
         }
         let record = self.current();
@@ -273,11 +376,66 @@ impl Worker {
                 }
             }),
             playing: self.stream.is_some(),
+            source_mode: self.settings.mode,
+            loading: self.cache.loading(),
+            paused: self.paused,
+            memory_bytes: self.cache.bytes,
+            memory_limit_bytes: self.settings.limit,
             failed: error.is_some(),
             mode: self.updates.borrow().snapshot().mode,
         };
         let position = self.stream.as_ref().map(|s| Arc::clone(&s.position_ms));
         self.updates.send_replace(Now::Live(status, position));
         status
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn cancel_mid_load_discards_partial_pcm_and_never_opens_a_sink() {
+        let path = std::env::temp_dir().join(format!("audioos-v6-{}.wav", std::process::id()));
+        let mut file = File::create_new(&path).unwrap();
+        let bytes = 512 * 1024u32;
+        file.write_all(b"RIFF").unwrap();
+        file.write_all(&(bytes + 36).to_le_bytes()).unwrap();
+        file.write_all(b"WAVEfmt \x10\0\0\0\x01\0\x02\0\x80\xbb\0\0\0\xee\x02\0\x04\0\x10\0data")
+            .unwrap();
+        file.write_all(&bytes.to_le_bytes()).unwrap();
+        file.set_len(u64::from(bytes) + 44).unwrap();
+        drop(file);
+        let record = Recording::load((0, path.clone())).unwrap();
+        let mut worker = Worker {
+            library: Arc::from([record]),
+            route: Route::Remote("127.0.0.1:0".parse().unwrap()),
+            updates: watch::Sender::new(Now::Live(Status::default(), None)),
+            queue: Vec::new(),
+            index: 0,
+            frame: 0,
+            stream: None,
+            settings: Settings {
+                mode: SourceMode::Track,
+                limit: bytes as usize,
+            },
+            cache: Cache::default(),
+            paused: false,
+        };
+        worker.apply(Action::Replace(vec![0], 0)).unwrap();
+        assert!(matches!(
+            worker.validate(&Action::Select(SourceMode::Streaming)),
+            Err(Rejected::Busy)
+        ));
+        assert!(!worker.pump().unwrap());
+        std::fs::remove_file(path).unwrap();
+        assert!(worker.cache.loading() && worker.stream.is_none());
+        assert_eq!(worker.cache.bytes, 256 * 1024);
+        worker.apply(Action::Control(Command::Stop)).unwrap();
+        let stopped = worker.publish(None);
+        assert!(!stopped.loading && !stopped.playing && !stopped.failed);
+        assert_eq!(stopped.memory_bytes, 0);
+        assert!(worker.cache.get(0).is_none());
     }
 }

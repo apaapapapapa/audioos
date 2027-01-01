@@ -97,7 +97,11 @@ async fn main() -> io::Result<()> {
             Route::Local(_) => "standalone",
             Route::Remote(_) => "host-only",
         };
-        (label, api::live(label, output, paths)?)
+        let settings = playback::Settings::parse(
+            env::var_os("AUDIOOS_SOURCE_MODE").as_deref(),
+            env::var_os("AUDIOOS_MEMORY_MIB").as_deref(),
+        )?;
+        (label, api::live(label, output, paths, settings)?)
     };
     let socket = TcpListener::bind("127.0.0.1:8787").await?;
     println!("AudioOS Host • {label} on http://{}", socket.local_addr()?);

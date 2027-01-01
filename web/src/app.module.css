@@ -219,6 +219,45 @@
 .buttons button:enabled:hover {
   box-shadow: 0 0 0 3px #ffffff28;
 }
+.source {
+  padding: 16px 0;
+  border-top: 1px solid #353835;
+}
+.sourceOptions,
+.detail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sourceOptions > div {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: #222525;
+}
+.sourceOptions button {
+  padding: 0 14px;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 14px;
+  border-radius: 9px;
+}
+.sourceOptions button[aria-pressed="true"] {
+  background: #ebc4881f;
+  color: var(--accent);
+}
+.sourceOptions button:enabled:hover {
+  color: #fff2d6;
+}
+.detail {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
 .note span {
   white-space: nowrap;
 }
@@ -292,6 +331,14 @@
   }
   .shell p {
     margin-bottom: 16px;
+  }
+  .sourceOptions > div {
+    width: 100%;
+  }
+  .sourceOptions button {
+    flex: 1 1 auto;
+    font-size: 13px;
+    padding: 0 3px;
   }
   .heading {
     margin-top: 12px;

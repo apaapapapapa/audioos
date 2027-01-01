@@ -4,6 +4,12 @@ import { search, time } from "./catalog";
 import { createControl } from "./control";
 import styles from "./app.module.css";
 
+const sources = [
+  ["streaming", "逐次再生"],
+  ["track", "1曲をRAMに"],
+  ["album", "アルバムをRAMに"],
+] as const;
+
 const paths = {
   previous: "M5 5h2v14H5zM19 5 8 12l11 7z",
   next: "M17 5h2v14h-2zM5 5l11 7-11 7z",
@@ -31,6 +37,9 @@ function App() {
   const current = () => tracks()[index()] ?? tracks()[0]!;
   const busy = () => !player.connected() || player.pending();
   const playing = () => player.status()?.playing;
+  const loading = () => player.status()?.loading;
+  const selecting = () => playing() || loading() || player.status()?.paused;
+  const mib = (bytes = 0) => Math.round((bytes / 1048576) * 10) / 10;
 
   return (
     <main class={styles.shell}>
@@ -59,13 +68,15 @@ function App() {
           <span class={styles.label}>
             {!player.connected()
               ? "OFFLINE"
-              : playing()
-                ? "NOW PLAYING"
-                : player.elapsed() >= current().durationMs
-                  ? "FINISHED"
-                  : player.elapsed()
-                    ? "PAUSED"
-                    : "READY"}
+              : loading()
+                ? "LOADING"
+                : playing()
+                  ? "NOW PLAYING"
+                  : player.elapsed() >= current().durationMs
+                    ? "FINISHED"
+                    : player.status()?.paused || player.elapsed()
+                      ? "PAUSED"
+                      : "READY"}
           </span>
           <h1>{current().title}</h1>
           <p>
@@ -91,7 +102,7 @@ function App() {
             <button
               class={styles.primary}
               aria-label={playing() ? "一時停止" : "再生"}
-              disabled={busy()}
+              disabled={busy() || loading()}
               onClick={() =>
                 player.send(playing() ? "pause" : index() < 0 ? tracks()[0]!.id : "play")
               }
@@ -115,10 +126,47 @@ function App() {
           </div>
         </div>
       </section>
+      {!demo() && player.status()?.sourceMode && (
+        <section class={styles.source} aria-label="再生方式">
+          <div class={styles.sourceOptions}>
+            <strong>再生方式</strong>
+            <div role="group" aria-label="先読み範囲">
+              <For each={sources}>
+                {([mode, label]) => (
+                  <button
+                    aria-pressed={player.status()?.sourceMode === mode ? "true" : "false"}
+                    disabled={busy() || selecting()}
+                    onClick={() => player.send(mode)}
+                  >
+                    {label}
+                  </button>
+                )}
+              </For>
+            </div>
+          </div>
+          <div class={styles.detail}>
+            <span>
+              {player.status()?.sourceMode === "album"
+                ? "再生リスト全体を先読み"
+                : player.status()?.sourceMode === "track"
+                  ? "曲ごとに再生前に先読み"
+                  : "再生しながら音源を読み込み"}
+              {selecting() && " · 停止後に変更できます"}
+            </span>
+            {player.status()?.sourceMode !== "streaming" && (
+              <span>
+                {loading() ? "先読み中" : `PCM ${mib(player.status()?.memoryBytes)} MiB`} · 上限{" "}
+                {mib(player.status()?.memoryLimitBytes)} MiB
+              </span>
+            )}
+          </div>
+        </section>
+      )}
       <div class={styles.note}>
         <span>{demo() ? "DEMO" : mode() === "standalone" ? "STANDALONE" : "HOST ONLY"}</span>{" "}
         {player.error() ||
-          (player.status()?.failed && "音声出力が停止しました。音源と出力先を確認してください。") ||
+          (player.status()?.failed &&
+            "音声出力が停止しました。音源、空きメモリ、出力先を確認してください。") ||
           (player.quiet()
             ? "曲の進行は続きます。再接続すると最新の状態を表示します。"
             : player.connected()

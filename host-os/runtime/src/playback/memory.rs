@@ -1,0 +1,157 @@
+//! Host-side PCM snapshots. The output device and AOS1 still receive the same blocks.
+use super::{MAX_TRACKS, Recording};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    ffi::OsStr,
+    fs::File,
+    io::{self, Read},
+    sync::Arc,
+};
+
+#[derive(Debug, Default, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SourceMode {
+    #[default]
+    Streaming,
+    Track,
+    Album,
+}
+
+#[derive(Clone, Copy)]
+pub struct Settings {
+    pub mode: SourceMode,
+    pub limit: usize,
+}
+
+impl Settings {
+    pub fn parse(mode: Option<&OsStr>, mib: Option<&OsStr>) -> io::Result<Self> {
+        let mode = match mode.map(OsStr::to_str) {
+            None | Some(Some("streaming")) => SourceMode::Streaming,
+            Some(Some("track")) => SourceMode::Track,
+            Some(Some("album")) => SourceMode::Album,
+            _ => {
+                return Err(io::Error::other(
+                    "AUDIOOS_SOURCE_MODE must be streaming, track or album",
+                ));
+            }
+        };
+        let limit = mib
+            .unwrap_or_else(|| OsStr::new("1024"))
+            .to_str()
+            .and_then(|s| s.parse::<usize>().ok())
+            .and_then(|n| n.checked_mul(1024 * 1024))
+            .filter(|&n| n > 0 && n <= isize::MAX as usize)
+            .ok_or_else(|| io::Error::other("invalid AUDIOOS_MEMORY_MIB"))?;
+        Ok(Self { mode, limit })
+    }
+
+    // Validate the entire queue before disturbing an active stream. Track mode
+    // holds at most one recording. Repeated IDs share one copy in album mode.
+    pub fn fits(self, queue: &[usize], library: &[Recording]) -> bool {
+        if self.mode == SourceMode::Streaming {
+            return true;
+        }
+        let mut remaining = self.limit as u64;
+        for id in distinct(queue) {
+            let size = library[id].wave.pcm_bytes();
+            if size > remaining {
+                return false;
+            }
+            if self.mode == SourceMode::Album {
+                remaining -= size;
+            }
+        }
+        true
+    }
+}
+
+// Both the budget and the loader count the same recordings, in queue order.
+fn distinct(ids: &[usize]) -> impl Iterator<Item = usize> + '_ {
+    let mut seen = [false; MAX_TRACKS];
+    ids.iter()
+        .copied()
+        .filter(move |&id| !std::mem::replace(&mut seen[id], true))
+}
+
+struct Reading {
+    file: File,
+    data: Vec<u8>,
+    size: usize,
+}
+
+#[derive(Default)]
+pub(super) struct Cache {
+    ready: HashMap<usize, Arc<Vec<u8>>>,
+    pending: std::vec::IntoIter<usize>,
+    reading: Option<Reading>,
+    pub bytes: usize,
+}
+
+impl Cache {
+    pub fn loading(&self) -> bool {
+        self.pending.len() != 0
+    }
+
+    pub fn get(&self, id: usize) -> Option<Arc<Vec<u8>>> {
+        self.ready.get(&id).cloned()
+    }
+
+    pub fn begin(&mut self, ids: &[usize]) {
+        *self = Self::default();
+        self.pending = distinct(ids).collect::<Vec<_>>().into_iter();
+    }
+
+    // Return to the command loop after each chunk. Do not open the sink until
+    // every requested PCM payload is present and the source files are closed.
+    pub fn step(&mut self, library: &[Recording], limit: usize) -> io::Result<()> {
+        let id = self.pending.as_slice()[0];
+        if self.reading.is_none() {
+            let record = &library[id];
+            let file = record.open(0)?;
+            let size = usize::try_from(record.wave.pcm_bytes()).map_err(io::Error::other)?;
+            if size > limit - self.bytes {
+                return Err(io::Error::other("PCM memory limit exceeded"));
+            }
+            let mut data = Vec::new();
+            data.try_reserve_exact(size).map_err(io::Error::other)?;
+            self.reading = Some(Reading { file, data, size });
+        }
+        let reading = self.reading.as_mut().unwrap();
+        let start = reading.data.len();
+        let end = (start + 256 * 1024).min(reading.size);
+        reading.data.resize(end, 0);
+        reading.file.read_exact(&mut reading.data[start..end])?;
+        self.bytes += end - start;
+        if end == reading.size {
+            let completed = self.reading.take().unwrap();
+            self.ready.insert(id, Arc::new(completed.data));
+            self.pending.next();
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn source_defaults_and_capacity_are_checked() {
+        let settings = Settings::parse(None, None).unwrap();
+        assert_eq!(settings.mode, SourceMode::Streaming);
+        assert_eq!(settings.limit, 1024 * 1024 * 1024);
+        for (mode, expected) in [
+            ("streaming", SourceMode::Streaming),
+            ("track", SourceMode::Track),
+            ("album", SourceMode::Album),
+        ] {
+            let settings = Settings::parse(Some(mode.as_ref()), Some("2".as_ref())).unwrap();
+            assert_eq!(settings.mode, expected);
+            assert_eq!(settings.limit, 2 * 1024 * 1024);
+        }
+        for raw in ["", "zero", "0", "-1", "18446744073709551615"] {
+            assert!(Settings::parse(None, Some(raw.as_ref())).is_err());
+            assert!(Settings::parse(Some(raw.as_ref()), None).is_err());
+        }
+    }
+}

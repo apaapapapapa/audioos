@@ -1,4 +1,4 @@
-name: V6 memory playback controls
+name: V6 memory playback
 
 on:
   workflow_dispatch:
@@ -42,3 +42,22 @@ jobs:
         run: |
           export V4_CHROMIUM="$(command -v google-chrome)"
           target/v4/venv/bin/python3 -B scripts/v6/controls.py
+
+  timed:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build standalone Host and paced virtual output
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+          bash scripts/v5/build.sh
+      - name: Check PCM and buffer health after source truncation
+        run: python3 -B scripts/v6/timed.py

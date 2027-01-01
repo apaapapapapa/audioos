@@ -1,0 +1,93 @@
+name: V7 playback comparison
+
+on:
+  workflow_dispatch:
+    inputs:
+      compare:
+        description: Run the 9 sequential 30-minute trials after the pilot
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/v7.yml"
+      - "scripts/v7/**"
+      - "scripts/v5/clock.c"
+      - "scripts/v5/run.py"
+      - "host-os/runtime/src/**"
+      - "audio-output/src/**"
+      - "playback-engine/src/**"
+
+permissions:
+  contents: read
+
+jobs:
+  pilot:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the packaged Host, clocked module and Linux kit
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+          bash scripts/v7/build.sh
+          python3 -B scripts/v7/test_v7.py
+          bash scripts/v7/kit.sh kit
+      - name: Verify the extracted kit on all three sources
+        run: |
+          tmp=$(mktemp -d)
+          cp -r kit/. "$tmp/"
+          chmod -x "$tmp/target/v7/host/usr/bin/audioos-host"
+          for case in smoke pilot; do
+            (cd "$tmp" && python3 -B scripts/v7/run_v7.py "$case" --out "$GITHUB_WORKSPACE/target/v7/$case")
+            python3 -B scripts/v7/test_v7.py "target/v7/$case.zip" "$case"
+          done
+          cat target/v7/pilot/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v7-kit-${{ runner.arch }}
+          path: kit/
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: v7-pilot-${{ runner.arch }}
+          path: target/v7/*.zip
+          retention-days: 30
+          if-no-files-found: warn
+
+  compare:
+    needs: pilot
+    if: inputs.compare || (github.event_name == 'push' && contains(github.event.head_commit.message, '[v7-compare]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build on the measurement runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+          bash scripts/v7/build.sh
+          bash scripts/v7/kit.sh kit
+      - name: Rotate sources across three 90-minute groups on this runner
+        run: |
+          python3 -B kit/scripts/v7/run_v7.py compare --out target/v7/compare
+          python3 -B scripts/v7/test_v7.py target/v7/compare.zip compare
+          cat target/v7/compare/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: v7-compare-${{ runner.arch }}
+          path: target/v7/compare.zip
+          retention-days: 30
+          if-no-files-found: warn

@@ -175,7 +175,7 @@ Host の制御 API は `127.0.0.1:8787` で待ち受けます。認証は未実�
 
 ## テストとビルド
 
-[D-100 用 USB トランスポートの試作・評価計画](docs/d100-validation.md) に、実機を使わない試験（V1〜V5）とメモリ再生の検証（V6）、Raspberry Pi 5 の購入条件、実機での測定と比較試聴（P0〜P5）をまとめています。
+[D-100 用 USB トランスポートの試作・評価計画](docs/d100-validation.md) に、実機を使わない試験（V1〜V5）、メモリ再生の検証（V6）、再生方式の負荷と耐久性の比較（V7）、Raspberry Pi 5 の購入条件、実機での測定と比較試聴（P0〜P5）をまとめています。
 
 ```sh
 pnpm check
@@ -227,6 +227,18 @@ python3 -B scripts/v5/run.py switch
 ### メモリ再生を検証する（V6）
 
 `bash scripts/check-packages.sh` が 3 方式で通常再生と一時停止・再開の PCM を照合し、音源を読めなくしたときの挙動と容量超過も検証します。[タッチ操作の試験](.github/workflows/v6.yml)では、配布用 Host 専用版と Target をループバック接続し、選択・停止・画面の再接続・先読み後の曲移動を確認します。いずれも V5 の 8 時間試験とは別に判定します。
+
+### 再生方式の負荷と耐久性を比較する（V7）
+
+[試験条件と測定結果](docs/d100-validation.md#v7-comparison)に従い、単体 Host の出力を 80 ms に固定し、逐次・1 曲・アルバムの 3 方式を比べます。準備と再生を曲ごとに分け、CPU、RSS、論理読み出し、ディスク I/O、通信量、割り込み、コンテキストスイッチを記録します。Linux では次の手順で予備比較まで実行できます。
+
+```sh
+bash scripts/v7/build.sh
+python3 -B scripts/v7/test_v7.py
+python3 -B scripts/v7/run_v7.py pilot
+```
+
+[GitHub Actions](.github/workflows/v7.yml) では x86-64 と ARM64 の試験一式を作成します。手動実行で `compare` を選ぶと各 30 分 × 3 方式を 3 組、同じ x86-64 ランナーで順番に測ります。方式別の 8 時間連続試験には[試験一式の実行手順](scripts/v7/README.md)を使ってください。V5 と同じ TCP 8787 を使うため、同じ端末で両試験を同時に動かすことはできません。
 
 ## バージョン管理
 

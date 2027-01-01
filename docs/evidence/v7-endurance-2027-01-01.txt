@@ -1,0 +1,21 @@
+AudioOS V7-04, 2027-01-01 JST, first 120 s per attempted source at this checkpoint
+Commit fa7c50a935c9bfc56ac2ef873812265c1e7a7ea7
+Standalone Linux x86-64 6.18.64, unpinned, 80 ms, V7 instrumented clock
+Host sha256 ab626df24651babd8e2274f96a959f3c3a37796910e3bce96395d5f93b876ef2
+Clock sha256 4d4e6dea1d384a5b8cba7ed7fc1cac6cbdbdbb5e5bf689c907052b0f19207f1e
+OS steal ticks at 100 Hz, system-wide across all vCPUs.
+Only track 1 of 240 is shown. Do not aggregate partial runs into an endurance pass.
+events.txt fields use the V5 clock schema in docs/d100-validation.md.
+The V5 prefix on underrun lines comes from the clock shared by both harnesses.
+
+
+streaming, FAIL
+1 1 44100 16 5292000 3956299464712 4076304246618 0 1 4648274 5999 80
+{"seq":1,"key":1,"phase":"prepare","counts":{"read_bytes":0,"write_bytes":0,"rchar":995,"wchar":0,"syscr":8,"syscw":0,"worker_rchar":995,"worker_syscr":8,"system_irq":3,"system_softirq":4,"system_steal_ticks":0,"lo_rx":8454,"lo_tx":8454,"other_rx":0,"other_tx":0,"voluntary":2,"involuntary":0,"elapsed_ns":1241381,"cpu_ns":800885},"rss_kib":2796,"observer_ns":664176}
+{"seq":1,"key":1,"phase":"play","counts":{"read_bytes":0,"write_bytes":53248,"rchar":21168000,"wchar":48849,"syscr":6000,"syscw":6,"worker_rchar":21168000,"worker_syscr":6000,"system_irq":30218,"system_softirq":16817,"system_steal_ticks":493,"lo_rx":1586,"lo_tx":1586,"other_rx":0,"other_tx":0,"voluntary":5996,"involuntary":8,"elapsed_ns":120007431861,"cpu_ns":684919824},"rss_kib":2880,"observer_ns":7564472}
+V5 underrun track=1 frame=1653750 stage=device-wait late_ns=4648274 service_ns=31228 compare_ns=1211 wait_ns=84271645
+
+track, partial only
+1 1 44100 16 5292000 4076692464133 4196692589909 20236013 0 0 5999 80
+{"seq":1,"key":1,"phase":"prepare","counts":{"read_bytes":0,"write_bytes":0,"rchar":21168995,"wchar":318,"syscr":89,"syscw":2,"worker_rchar":21168995,"worker_syscr":89,"system_irq":80,"system_softirq":36,"system_steal_ticks":1,"lo_rx":8868,"lo_tx":8868,"other_rx":0,"other_tx":0,"voluntary":3,"involuntary":0,"elapsed_ns":74184686,"cpu_ns":73792950},"rss_kib":23528,"observer_ns":883709}
+{"seq":1,"key":1,"phase":"play","counts":{"read_bytes":0,"write_bytes":53248,"rchar":0,"wchar":48419,"syscr":0,"syscw":3,"worker_rchar":0,"worker_syscr":0,"system_irq":32099,"system_softirq":17875,"system_steal_ticks":471,"lo_rx":1177,"lo_tx":1177,"other_rx":0,"other_tx":0,"voluntary":5993,"involuntary":7,"elapsed_ns":120000526002,"cpu_ns":684941082},"rss_kib":23612,"observer_ns":2259803}

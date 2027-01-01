@@ -1,0 +1,46 @@
+AudioOS V6 / 2027-01-01 JST / virtual PCM playback
+Host: e9e35e119246bafe9bdf5c6e4df567416d54a2b1 (v1.2.0)
+Timing checks: f9e72fdd7dac2b2c046e51920210f5af3330f538 (same production code)
+No physical DAC. No long-run or listening claim. V5 endurance remains a separate test.
+
+V6-01/02 / package checks (scripts/check-playback.py)
+Ubuntu 24.04 x86-64: https://github.com/apaapapapapa/audioos/actions/runs/53087581662/job/164391445540
+Ubuntu 24.04 ARM64: https://github.com/apaapapapapa/audioos/actions/runs/53087581662/job/164391445417
+Each architecture: 16 Rust tests passed. Three configurations: standalone, remote, remote without local ALSA support.
+Each configuration: 3 sources x 5 formats x 2 scenarios = 30 byte-for-byte PCM checks.
+Formats: 44100/16, 48000/16, 96000/24, 192000/24, 192000/32 stereo.
+Each check: 32771 frames, ending on a partial block. Scenarios: normal and pause/resume.
+All 180 checks passed across both architectures. All 60 memory pause/resume checks truncate the original file while paused.
+Mixed album with repeated ID, missing-file handling, 1 MiB exact fit and overrun checks passed.
+
+Touch controls: https://github.com/apaapapapapa/audioos/actions/runs/53087794861/job/164392115353
+Source selection, change lock, pause, stop, reconnect and moving back after unlinking the album passed.
+
+V6-03 / timed.py / PCM compared in clock.c during actual playback
+Per trial: nine one-second tracks, IDs 1 5 2 6 3 7 4 8 1. Output queue checked at every open.
+PCM files truncated at the start of the last use (track) or once all files have been read (album).
+Each run is independent. No aggregation toward an endurance target. Times are seconds or nanoseconds as labeled.
+
+Development Linux x86-64
+kernel 6.18.64
+source buffer_ms wall_s monotonic_s frames tracks same_format_reopens rate_changes samples pcm_mismatches unexpected_stops shortages min_buffer_ns max_starvation_ns max_reopen_gap_ns service_p999_ns service_max_ns
+track 80 9.121338053 9.121338104 804300 9 4 4 441 0 0 0 53171100 0 16956991 3977629 3977629
+album 80 9.02981657 9.02981652 804300 9 4 4 441 0 0 0 49778690 0 3802484 10196732 10196732
+track 500 9.174588523 9.174588372 804300 9 4 4 441 0 0 0 473625378 0 26072784 203980 203980
+album 500 9.098587129 9.098587369 804300 9 4 4 441 0 0 0 472019786 0 13142967 1827701 1827701
+
+Ubuntu 24.04 x86-64
+https://github.com/apaapapapapa/audioos/actions/runs/53087794861/job/164392115091
+source buffer_ms wall_s monotonic_s frames tracks same_format_reopens rate_changes samples pcm_mismatches unexpected_stops shortages min_buffer_ns max_starvation_ns max_reopen_gap_ns service_p999_ns service_max_ns
+track 80 9.017370012 9.017369961 804300 9 4 4 441 0 0 0 59896336 0 602527 6329 6329
+album 80 9.019210932 9.019210461 804300 9 4 4 441 0 0 0 59886710 0 6099573 7240 7240
+track 500 9.021485713 9.021485733 804300 9 4 4 441 0 0 0 479902131 0 792042 5909 5909
+album 500 9.029681972 9.029681701 804300 9 4 4 441 0 0 0 479882834 0 224097 7211 7211
+
+Ubuntu 24.04 ARM64
+https://github.com/apaapapapapa/audioos/actions/runs/53087794861/job/164392115349
+source buffer_ms wall_s monotonic_s frames tracks same_format_reopens rate_changes samples pcm_mismatches unexpected_stops shortages min_buffer_ns max_starvation_ns max_reopen_gap_ns service_p999_ns service_max_ns
+track 80 9.032315046 9.032314766 804300 9 4 4 441 0 0 0 57259526 0 753521 17337 17337
+album 80 9.032663466 9.03266369 804300 9 4 4 441 0 0 0 56587427 0 252246 12137 12137
+track 500 9.030993288 9.030993367 804300 9 4 4 441 0 0 0 478236100 0 813761 16056 16056
+album 500 9.031610706 9.03161069 804300 9 4 4 441 0 0 0 476923416 0 257896 27241 27241

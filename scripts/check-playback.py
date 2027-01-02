@@ -4,6 +4,7 @@ import fcntl
 import http.client
 import json
 import os
+import resource
 import select
 import socket
 import struct
@@ -438,6 +439,72 @@ def check_gapless(root, plugins, host, host_only, target, evidence):
                 assert not reader.read(1)
 
 
+def check_profiles(root, host, host_only, output, paths, pcm, tracks, captures, remote):
+    # The control is standalone album-only. Reject conflicting experiments before binding a port.
+    settings = dict(AUDIOOS_SOURCE_MODE="album", AUDIOOS_PURE_PLAYBACK="1")
+    for binary, opts in [(host_only, remote | settings), (host, output | {"AUDIOOS_PURE_PLAYBACK": "1"}),
+                         (host, output | settings | {"AUDIOOS_PREFETCH": "1"}),
+                         (host, output | {"AUDIOOS_LOCK_PCM": "auto"})]:
+        result = subprocess.run([binary, paths[0]], env=environment(opts), capture_output=True, timeout=4)
+        assert result.returncode != 0 and b"AudioOS Host" not in result.stdout
+    with service(host, *paths, **output, AUDIOOS_GAPLESS="1", AUDIOOS_MEMORY_MIB="1"):
+        assert api("pure") is None and not api("status")["purePlayback"]
+        api("pure", "PUT", True, 409)
+        api("source", "PUT", "album")
+        assert api("pure", "PUT", True)["purePlayback"]
+        assert api("events")["purePlayback"]
+        api("source", "PUT", "track", 409)
+        # Keep the FIFO blocked until the request is enqueued. Commands are
+        # serviced between writes, so do not wait synchronously for pause.
+        with blocked_sink(captures, 44100) as pipe:
+            api("queue", "PUT", album(1, 1), 202)
+            assert select.select([pipe], [], [], 5)[0]
+            paused, first = interrupt_output(pipe, "pause")
+            assert paused["paused"] and paused["memoryBytes"] == len(pcm[0])
+            api("pure", "PUT", False, 409)
+            saved = paths[0].read_bytes()
+            paths[0].write_bytes(b"")
+            assert api("command", "POST", "play")["playing"]
+            assert first + read_pipe(pipe) == pcm[0]*2
+            wait_stopped(tracks[0])
+            paths[0].write_bytes(saved)
+        report = api("pure")
+        assert report["outcome"] == "complete" and report["frames"] == 2*FRAMES and not report["dropped"]
+        assert [e["state"] for e in report["events"]] == [
+            "loading", "playing", "paused", "playing", "playing", "complete"]
+        with blocked_sink(captures, 44100) as pipe:
+            api("queue", "PUT", album(1), 202)
+            assert select.select([pipe], [], [], 5)[0]
+            stopped, _ = interrupt_output(pipe, "stop")
+            assert stopped["memoryBytes"] == 0 and api("pure")["outcome"] == "stopped"
+        paths[1].unlink()
+        api("queue", "PUT", album(1, 2), 202)
+        assert wait_idle()["failed"] and api("pure")["outcome"] == "failed"
+        assert not api("pure", "PUT", False)["purePlayback"]
+        assert api("source", "PUT", "track")["sourceMode"] == "track"
+    fixtures(root)
+    with service(host, *paths, **output, AUDIOOS_SOURCE_MODE="album", AUDIOOS_PREFETCH="1"):
+        assert api("status")["prefetch"]
+        api("pure", "PUT", True, 409)
+        compare("standalone", paths, pcm, tracks, captures, "album")
+    # Validate a smaller-than-block tail and release of page locks on stop.
+    if resource.getrlimit(resource.RLIMIT_MEMLOCK)[0] >= 512*1024:
+        with service(host, paths[0], **output, **settings, AUDIOOS_LOCK_PCM="1") as proc:
+            def pinned():
+                return int(Path(f"/proc/{proc.pid}/status").read_text().split("VmLck:")[1].split()[0])
+            baseline = pinned()
+            with blocked_sink(captures, 44100) as pipe:
+                api("queue", "PUT", album(1), 202)
+                assert select.select([pipe], [], [], 5)[0]
+                assert api("status")["lockPcm"] and pinned() > baseline
+                interrupt_output(pipe, "stop")
+                assert pinned() == baseline
+            resource.prlimit(proc.pid, resource.RLIMIT_MEMLOCK, (0, 0))
+            api("queue", "PUT", album(1), 202)
+            assert wait_idle()["failed"] and not any(captures.iterdir())
+    print("P1: Pure lifecycle, cached resume, gapless, source errors, independent hints and lock handling passed")
+
+
 def expect_failure(label, captures):
     api("queue", "PUT", queue(1), 502)
     stopped = api("status")
@@ -494,6 +561,7 @@ pcm.null "hw:TEST,0"
     with (evidence / "gapless.jsonl").open("w") as log:
         check_gapless(root, plugins, host, host_only, target, log)
 
+    check_profiles(root, host, host_only, output, paths, pcm, tracks, captures, remote)
     playlist = root / "playlist.txt"
     playlist.write_text("\n".join(p.name for p in paths))
     with service(target, **output):

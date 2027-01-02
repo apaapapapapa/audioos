@@ -5,6 +5,9 @@ export type SourceMode = "streaming" | "track" | "album";
 
 interface Status {
   sourceMode?: SourceMode;
+  purePlayback?: boolean;
+  prefetch?: boolean;
+  lockPcm?: boolean;
   loading?: boolean;
   paused?: boolean;
   memoryBytes?: number;
@@ -92,15 +95,17 @@ export function createControl() {
     };
   });
 
-  async function send(action: number | "play" | "pause" | "stop" | SourceMode) {
+  async function send(action: number | boolean | "play" | "pause" | "stop" | SourceMode) {
     if (pending() || !connected()) return;
     setPending(true);
     setError("");
     try {
       const load = typeof action === "number";
+      const pure = typeof action === "boolean";
       const source = action === "streaming" || action === "track" || action === "album";
-      const response = await fetch(load ? "/api/queue" : source ? "/api/source" : "/api/command", {
-        method: load || source ? "PUT" : "POST",
+      const route = load ? "queue" : source ? "source" : pure ? "pure" : "command";
+      const response = await fetch(`/api/${route}`, {
+        method: route === "command" ? "POST" : "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(load ? queueFrom(action, catalog().tracks) : action),
         signal: AbortSignal.timeout(5000),

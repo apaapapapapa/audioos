@@ -109,6 +109,12 @@ AUDIOOS_SOURCE_MODE=album AUDIOOS_MEMORY_MIB=1024 AUDIOOS_GAPLESS=1 \
 - RAM に読み込むのは Host です。Host 専用モードの Target には従来どおり PCM を順次送信します。
 - `AUDIOOS_GAPLESS=1` で、アルバム RAM の同一サンプルレート・ビット深度の曲を曲順どおりに再生するとき、単体・Host 専用ともに出力を維持します。既定は `0` です。形式変更、手動選曲、一時停止後の再開では出力を開き直します。音源に含まれる無音はそのまま再生します。逐次・1 曲 RAM の動作は変わりません。
 
+### Pure Playback Mode（試験機能）
+
+単体 Host で「アルバムをRAMに」を選び、停止中に **Pure Playback Mode** を有効にします。曲間で使う位置カウンターを先に用意し、再生記録はメモリ内に保持します。通常のアルバム RAM に戻すには停止して Pure を無効にしてください。起動時は `AUDIOOS_SOURCE_MODE=album AUDIOOS_PURE_PLAYBACK=1` でも指定できます。既定は無効です。
+
+CPU プリフェッチと PCM ページ固定は独立した比較用設定です。[P1 の実行手順と I/O 分析](docs/p1-measurements.md)を参照してください。`v7-all` の実行中は同じ PC で測定やビルドを行わないでください。
+
 ### デバイスや音源が手元にない場合
 
 - `pnpm demo` または従来の `pnpm transport` で無音のシミュレーターを起動できます。デモの曲目と再生時計だけを使用します。別のターミナルで `pnpm dev` を実行してください。
@@ -171,6 +177,8 @@ Host の制御 API は `127.0.0.1:8787` で待ち受けます。認証は未実�
 | `PUT /api/source`   | 停止中に JSON 文字列の `"streaming"`、`"track"`、`"album"` を指定                |
 | `POST /api/command` | JSON 文字列の `"play"`、`"pause"`、`"stop"` を受け取る。停止時はキュー先頭に戻る |
 
+単体 Host では `PUT /api/pure` に JSON の `true` または `false` を送って Pure を切り替えます。アルバム RAM を選択して停止中の場合に限り、プリフェッチとの併用はできません。状態の `purePlayback`、`prefetch`、`lockPcm` で指定を確認できます。`GET /api/pure` は最後に終了した Pure セッションの記録を返します。終了記録がなければ `null` です。
+
 状態の `mode` は `standalone`、`host-only`、`demo` のいずれかです。音声出力の開始に失敗した場合は HTTP 502、再生中の失敗は SSE と状態の `failed: true` で通知します。実再生では SSE の接続時に `tracks` が付きます。
 
 実再生の `sourceMode` は再生方式、`memoryBytes` は先読み済みの PCM 容量、`memoryLimitBytes` は上限です。先読みを伴う再生指示は HTTP 202（`loading: true`、`playing: false`）で受け付け、出力開始または失敗を SSE で通知します。先読み中の停止は次の読み込み区切りで処理します。読み込み中の OS の待ちは中断できません。不適切なタイミングでの変更は HTTP 409、容量超過は HTTP 413 です。デモでは方式を変更できません。
@@ -193,7 +201,7 @@ Host の制御 API は `127.0.0.1:8787` で待ち受けます。認証は未実�
 
 [D-100 用 USB トランスポートの試作・評価計画](docs/d100-validation.md) に、実機を使わない試験（V1〜V5）、メモリ再生の検証（V6）、再生方式の負荷と耐久性の比較（V7）、Raspberry Pi 5 の購入条件、実機での測定と比較試聴（P0〜P5）をまとめています。
 
-[次の開発と試験](docs/playback-plan.md)では、V7 の方式別 8 時間試験、開発優先度 P0〜P2、Pure Playback Mode の設計案を扱います。[CPU キャッシュの検証手順](docs/cpu-cache.md)では、現行のアルバム RAM で始められる予備試験と、D-100 の出力測定・ブラインド試聴を分けています。
+[次の開発と試験](docs/playback-plan.md)では、V7 の方式別 8 時間試験、開発優先度 P0〜P2、Pure Playback Mode の対象と制約を扱います。[CPU キャッシュの検証手順](docs/cpu-cache.md)では、現行のアルバム RAM で始められる予備試験と、D-100 の出力測定・ブラインド試聴を分けています。
 
 ```sh
 pnpm check

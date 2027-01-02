@@ -101,7 +101,8 @@ async fn main() -> io::Result<()> {
             env::var_os("AUDIOOS_SOURCE_MODE").as_deref(),
             env::var_os("AUDIOOS_MEMORY_MIB").as_deref(),
             env::var_os("AUDIOOS_GAPLESS").as_deref(),
-        )?;
+        )?
+        .options(label == "standalone")?;
         (label, api::live(label, output, paths, settings)?)
     };
     let socket = TcpListener::bind("127.0.0.1:8787").await?;

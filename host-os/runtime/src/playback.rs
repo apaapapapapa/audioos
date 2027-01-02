@@ -277,7 +277,9 @@ impl Worker {
                 });
             return Ok(());
         };
-        let position_ms = self.pure.position(self.frame * 1000 / u64::from(format.rate));
+        let position_ms = self
+            .pure
+            .position(self.frame * 1000 / u64::from(format.rate));
         self.stream = Some(Stream {
             input,
             output: self.route.open(format)?,

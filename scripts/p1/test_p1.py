@@ -84,6 +84,12 @@ def verify(path):
             assert len(z.read(prefix+"events.txt").splitlines()) == r["tracks"]
             assert len(z.read(prefix+"times.bin")) == 8*r["samples"]
             assert len(z.read(prefix+"phases.jsonl").splitlines()) == 2*r["tracks"]
+            if run["case"] == "affinity":
+                expected = None if r["arm"] == "album" else run["requested_cpu"]
+                assert r["pin"] == expected
+                assert r["worker"] == (r["allowed"] if expected is None else [expected])
+                assert r["placement"]["elapsed_ns"] >= r["expected_s"]*10**9
+                print("P1 worker", r["worker"], r["placement"].get("migrations", "unavailable"))
             if r["arm"] == "pure":
                 assert json.loads(z.read(prefix+"pure.json"))["frames"] == r["frames"]
             if run["pmu_requested"] or run.get("task_clock"):

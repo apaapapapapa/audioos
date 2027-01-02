@@ -442,7 +442,9 @@ def check_gapless(root, plugins, host, host_only, target, evidence):
 def check_profiles(root, host, host_only, output, paths, pcm, tracks, captures, remote):
     # The control is standalone album-only. Reject conflicting experiments before binding a port.
     settings = dict(AUDIOOS_SOURCE_MODE="album", AUDIOOS_PURE_PLAYBACK="1")
-    for binary, opts in [(host_only, remote | settings), (host, output | {"AUDIOOS_PURE_PLAYBACK": "1"}),
+    for binary, opts in [(host, output | {"AUDIOOS_WORKER_CPU": "4294967296"}),
+                         (host_only, remote | {"AUDIOOS_WORKER_CPU": "-1"}),
+                         (host_only, remote | settings), (host, output | {"AUDIOOS_PURE_PLAYBACK": "1"}),
                          (host, output | settings | {"AUDIOOS_PREFETCH": "1"}),
                          (host, output | {"AUDIOOS_LOCK_PCM": "auto"})]:
         result = subprocess.run([binary, paths[0]], env=environment(opts), capture_output=True, timeout=4)

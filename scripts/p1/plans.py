@@ -1,7 +1,7 @@
 """P1 trial order. Only the queue identity or one Host option changes at a time."""
 
 ORDER = ("AB", "BA", "AB")
-PAIRS = ("reuse", "prefetch", "pure", "baseline", "lock")
+PAIRS = ("reuse", "prefetch", "pure", "baseline", "lock", "affinity")
 CONFIG = {"pure": "AUDIOOS_PURE_PLAYBACK", "prefetch": "AUDIOOS_PREFETCH", "lock": "AUDIOOS_LOCK_PCM"}
 
 

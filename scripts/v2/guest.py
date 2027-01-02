@@ -1,4 +1,5 @@
 """Runs only inside the diskless guest, with a single emulated USB sound card."""
+import ctypes
 import os
 import time
 import wave
@@ -9,8 +10,10 @@ from check_playback import api, queue, run, service, wait_stopped
 HOST = "/test/host/usr/bin/audioos-host"
 TARGET = "/test/target/usr/bin/audioos-target"
 SENDER = "/test/host-only/usr/bin/audioos-host"
+PLUGINS = "/test/plugins"
 CARD = Path("/proc/asound/card0")
 DEVICE = Path("/dev/snd/pcmC0D0p")
+PR_CAPBSET_DROP, CAP_IPC_LOCK = 24, 14  # linux/prctl.h, linux/capability.h
 
 
 def wait_for(predicate, description):
@@ -56,7 +59,9 @@ def usb_check():
 
 if __name__ == "__main__":
     assert os.uname().machine == "aarch64"
+    # Root ignores the page lock limit. Services started from here obey it like a regular user.
+    assert ctypes.CDLL(None).prctl(PR_CAPBSET_DROP, CAP_IPC_LOCK, 0, 0, 0) == 0
     print("Running V1 against the packaged arm64 services", flush=True)
-    run(Path("/tmp"), HOST, TARGET, SENDER)
+    run(Path("/tmp"), HOST, TARGET, SENDER, PLUGINS)
     print("AUDIOOS_V1_PASS")
     usb_check()

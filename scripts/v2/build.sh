@@ -44,6 +44,14 @@ for role in host target host-only; do
   readelf -h "$root/test/$role/usr/bin/audioos-${role%-only}" | grep -q AArch64
 done
 
+# The V1 run also needs the clocked ALSA output, built as in scripts/check-packages.sh.
+mkdir "$root/test/plugins"
+plugin=$root/test/plugins/libasound_module_pcm_audioosv5.so
+"${CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER:-cc}" -std=c11 -O2 -Wall -Wextra -Werror -fPIC -DPIC \
+  -DAUDIOOS_TEST_GAPLESS -shared -I"$root/usr/include" scripts/v5/clock.c \
+  -L"$root/usr/lib/aarch64-linux-gnu" -lasound -o "$plugin"
+readelf -h "$plugin" | grep -q AArch64
+
 # Resolve the USB controller and USB Audio dependencies against the guest kernel.
 ln -s usr/lib "$kernel/lib"
 image=("$kernel"/boot/vmlinuz-*)

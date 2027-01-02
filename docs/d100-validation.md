@@ -57,7 +57,7 @@ python3 scripts/v2/run.py --boots 3
 - `--boots` を省くと起動確認 1 回。判定には `--boots 3` を使う。起動前に `Image` と `initramfs.cpio.gz` のチェックサムを検証し、毎回新規の QEMU プロセスを起動する。仮想マシンには外部 NIC も永続ディスクも接続しない。
 - [ゲスト内の試験](../scripts/v2/guest.py)は配布アーカイブの実行ファイルを起動する。V1 の全件を通した後、仮想 USB の `hw:0,0` を開き、`/proc/asound` で実形式と RUNNING を確認。QMP で再生中の機器を取り外し、`failed=true` と停止を確認する。再接続後は停止状態を確認してから、もう一度指示して 2 秒分の無音 PCM を最後まで再生する。
 - 各 `target/v2/boot-N.log` に起動引数と結果が残る。順に `AUDIOOS_V1_PASS`、`AUDIOOS_UNPLUG`、`AUDIOOS_REPLUG`、`AUDIOOS_V2_PASS` が出て、3 回とも正常終了したら合格。失敗時は 0 以外で終了する。再実行で同番号のログが上書きされるので、比較時は先に保管する。
-- GitHub では [V2 ARM64 guest](https://github.com/apaapapapapa/audioos/actions/workflows/v2.yml) の「Run workflow」で再試験できる。`scripts/v2/` または V2 ワークフローの変更を main に反映したときも実行する。
+- GitHub では [V2 ARM64 guest](https://github.com/apaapapapapa/audioos/actions/workflows/v2.yml) の「Run workflow」で再試験できる。`scripts/v2/`、ゲスト内で使う `scripts/check-playback.py` と `scripts/v5/clock.c`、または V2 ワークフローの変更を main に反映したときも実行する。
 
 ### V2 の試験記録　2026 年 12 月 31 日
 

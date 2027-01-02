@@ -159,7 +159,9 @@ def run(args, temp, env):
                 print(f"  同じ4曲の {extra} を別の試験として追加します。",flush=True)
             save(root/"session.json",state)
             report(root,state)
-            if status != "PASS" and not shortage:
+            # Independent 8 h trials. Preserve a failed result, but still measure
+            # the other sources. An interruption or suspend stops the session.
+            if status == "INCOMPLETE" or (status == "FAIL" and not shortage and course != "v7-all"):
                 break
         states = [stage["status"] for stage in state["stages"]]
         if "INCOMPLETE" in states:

@@ -32,6 +32,20 @@ python3 scripts/v5-v7/start.py day
 
 通常の音源時間は 8 時間 21 分 1 秒です。追加測定は最大 16 分で、別途準備と集計に時間がかかります。V5 の連続試験は枯渇時に早く終了する場合があります。標準コースに V7 の方式別 8 時間試験は含みません。
 
+### V7 の 3 方式を各 8 時間、順番に実行する
+
+`boot` の確認後、リポジトリ直下で次の 1 行を実行します。すでに `day` を終えた場合も同じ手順です。
+
+```bash
+python3 scripts/v5-v7/start.py v7-all
+```
+
+アルバム RAM → 1 曲 RAM → 逐次の順に、固定キットの単体 Host、仮想 ALSA、80 ms で測定します。音源は計 24 時間です。準備と集計の時間も見込んでスリープや再起動を避けてください。方式ごとに新しい Host を起動し、結果を 1 つの ZIP にまとめます。
+
+- 各方式の結果を保存してから次へ進みます。1 方式で枯渇などの失敗が起きても残りを試し、全方式が合格した場合のみ全体を `PASS` とします。
+- 中断やサスペンド検出時は `INCOMPLETE` で終了します。完了した方式の判定は保持します。該当方式の再試験には、末尾の `v7-all` を `v7-album`、`v7-track`、`v7-streaming` のいずれかに置き換えてください。
+- [判定基準](d100-validation.md#v7-comparison)と[開発版のキュー交換・ギャップレス試験](playback-plan.md)を分けて確認してください。固定キットの実行ファイルはソースの変更では更新されません。
+
 ### 進捗・停止・記録
 
 別の端末で同じディレクトリから `python3 scripts/v5-v7/start.py status` を実行します。停止は元の端末で Ctrl+C を押します。異常終了で ZIP がなければ、次のセッションを開始する前に `python3 scripts/v5-v7/start.py collect` を使います。
@@ -42,7 +56,6 @@ python3 scripts/v5-v7/start.py day
 
 - 短時間の通し確認には `python3 scripts/v5-v7/start.py quick` を使います。音源時間は 5 分 1 秒です。
 - 枯渇の原因を調べる場合は `bash scripts/ubuntu.sh test --control` の後、`python3 scripts/v5-v7/start.py control` で Host を通さず 2 分間測定できます。仮想出力は共通で、この結果だけで原因は確定しません。
-- V7 の 8 時間試験は `python3 scripts/v5-v7/start.py v7-track`、`v7-album`、`v7-streaming` を 1 つずつ実行します。[判定基準](d100-validation.md#v7-comparison)に沿って、同一条件の連続試行として記録します。[1 月 2 日の結果を踏まえた試験順と確認項目](playback-plan.md)も参照してください。
 - コース一覧は `python3 scripts/v5-v7/start.py list` で確認できます。実機 USB の確認は独立した任意手順です。
 
 ## 3. 開発環境を作る

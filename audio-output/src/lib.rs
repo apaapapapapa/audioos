@@ -50,6 +50,10 @@ pub trait Output: Send {
     fn pending_frames(&self) -> usize {
         0
     }
+    /// Confirm the last submission without draining or closing the sink.
+    fn confirm_pending(&mut self) -> io::Result<()> {
+        Ok(())
+    }
     fn finish(&mut self) -> io::Result<()>;
 }
 

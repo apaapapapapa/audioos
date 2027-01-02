@@ -13,6 +13,14 @@ python3 start.py day
 
 事前に動作だけ見る場合は python3 start.py boot（16秒）。python3 start.py quick（5分1秒）で短時間の検査一式を実行できます。いずれも8時間試験の代用にはできません。
 
+## V7の3方式を連続で測る
+
+```bash
+python3 start.py v7-all
+```
+
+アルバムRAM → 1曲RAM → 逐次の順に、各8時間・80 msで実行します。音源は計24時間で、別途準備・集計の時間がかかります。各方式の記録と判定を1つのZIPにまとめます。1方式がFAILでも次へ進み、全方式の合格で全体をPASSとします。中断やサスペンド検出時はINCOMPLETEで停止します。再試験は v7-album、v7-track、v7-streaming の該当する方式を最初から実行します。
+
 - 別の端末から進捗を見るには python3 start.py status
 - 停止はCtrl+C。異常中断後、ZIPがなければ python3 start.py collect
 - コース一覧は python3 start.py list

@@ -1,4 +1,4 @@
-//! One TCP connection per track or resume, with at most two blocks in flight.
+//! One TCP connection per output stream, with at most two blocks in flight.
 //! A clean end drains the device. A disconnect interrupts it.
 use super::{Format, Output};
 use std::{
@@ -47,7 +47,9 @@ impl Sender {
         }
         Ok(())
     }
+}
 
+impl Output for Sender {
     fn confirm_pending(&mut self) -> io::Result<()> {
         if self.pending != 0 {
             self.ack()?;
@@ -55,9 +57,7 @@ impl Sender {
         }
         Ok(())
     }
-}
 
-impl Output for Sender {
     fn write_frames(&mut self, data: &[u8]) -> io::Result<()> {
         let width = self.format.frame_bytes();
         let frames = data.len() / width;

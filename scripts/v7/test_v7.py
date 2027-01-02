@@ -20,6 +20,8 @@ class Regression(unittest.TestCase):
                 for col in zip(*order):
                     self.assertCountEqual(col, v7.MODES)
                 self.assertEqual(len(order), 3)
+            elif case == "endurance":
+                self.assertEqual(order, [("album", "track", "streaming")])
             else:
                 self.assertEqual(order, [v7.MODES])
         self.assertEqual(v7.program("endurance", "track")[2], [("track",)])
@@ -102,7 +104,7 @@ def verify_archive(path, case):
         v7.check(set(z.namelist()) == expected, "unintended or missing ZIP entries")
         if case == "smoke":
             with unittest.TestCase().assertRaisesRegex(RuntimeError, "incomplete trial"):
-                v7.validate("endurance", [v7.MODES], summary["trials"])
+                v7.validate("endurance", v7.program("endurance")[2], list(reversed(summary["trials"])))
     print("V7 archive verified", case, len(summary["trials"]), "trials")
 
 

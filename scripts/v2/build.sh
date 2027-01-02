@@ -2,6 +2,7 @@
 # Assemble a throwaway AArch64 test guest, without mounts, chroot or root.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source scripts/versions.env
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-target}
 out=$PWD/target/v2
 mkdir -p "$out/debs"
@@ -17,7 +18,7 @@ while read -r digest path; do
   if [[ ! -f $deb ]] || ! echo "$digest  $deb" | sha256sum -c --status; then
     curl_args=(-fsSL --retry 2 --connect-timeout 15 --max-time 300 -o "$work/pkg.deb")
     curl "${curl_args[@]}" "https://deb.debian.org/debian/$path" ||
-      curl "${curl_args[@]}" "https://snapshot.debian.org/archive/debian/20261201T000000Z/$path"
+      curl "${curl_args[@]}" "https://snapshot.debian.org/archive/debian/$DEBIAN_SNAPSHOT/$path"
     if ! echo "$digest  $work/pkg.deb" | sha256sum --check --status; then
       echo "SHA-256 mismatch: $path" >&2
       exit 1

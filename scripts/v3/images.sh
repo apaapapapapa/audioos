@@ -2,6 +2,7 @@
 # Build the two role images from a verified Buildroot base and fresh Cargo output.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source scripts/versions.env
 case "${1:-}" in
   baseline|candidate) release=$1 ;;
   *) echo "Usage: $0 baseline|candidate [Buildroot base directory]" >&2; exit 2 ;;
@@ -23,7 +24,7 @@ while read -r digest path; do
     *) continue ;;
   esac
   curl -fsSL --retry 2 --connect-timeout 15 --max-time 300 "https://deb.debian.org/debian/$path" -o "$work/alsa.deb" ||
-    curl -fsSL --retry 2 --connect-timeout 15 --max-time 300 "https://snapshot.debian.org/archive/debian/20261201T000000Z/$path" -o "$work/alsa.deb"
+    curl -fsSL --retry 2 --connect-timeout 15 --max-time 300 "https://snapshot.debian.org/archive/debian/$DEBIAN_SNAPSHOT/$path" -o "$work/alsa.deb"
   echo "$digest  $work/alsa.deb" | sha256sum -c -
   dpkg-deb -x "$work/alsa.deb" "$work/sysroot"
 done < scripts/v2/packages.sha256

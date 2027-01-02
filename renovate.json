@@ -19,23 +19,22 @@
   },
   "customManagers": [
     {
-      "description": "Playwright in CI and the V4 procedure. scripts/ubuntu.sh reads v6.yml",
+      "description": "Annotated versions in the central file. The others there need a hash",
       "customType": "regex",
-      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yml$/", "docs/d100-validation.md"],
-      "matchStrings": ["pip install playwright==(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
-      "depNameTemplate": "playwright",
-      "datasourceTemplate": "pypi"
+      "managerFilePatterns": ["scripts/versions.env"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z_]+_VERSION=(?<currentValue>\\S+)"
+      ]
     },
     {
-      "description": "fnm in the Ubuntu setup and its documentation",
+      "description": "Runner labels in job matrices, together with the detected runs-on labels",
       "customType": "regex",
-      "managerFilePatterns": ["scripts/ubuntu.sh", "docs/ubuntu.md"],
-      "matchStrings": [
-        "--version '=(?<currentValue>\\d+\\.\\d+\\.\\d+)' fnm",
-        "fnm がない場合だけ Cargo で (?<currentValue>\\d+\\.\\d+\\.\\d+) を"
-      ],
-      "depNameTemplate": "fnm",
-      "datasourceTemplate": "crate"
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yml$/"],
+      "matchStringsStrategy": "recursive",
+      "matchStrings": ["runner: .+", "(?<depName>ubuntu)-(?<currentValue>\\d+\\.\\d+)"],
+      "datasourceTemplate": "github-runners",
+      "depTypeTemplate": "github-runner",
+      "versioningTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -45,8 +44,7 @@
       "automerge": true
     },
     {
-      "description": "Runner images need a manual review. Labels in job matrices are not detected",
-      "matchManagers": ["github-actions"],
+      "description": "Runner images need a manual review",
       "matchDepTypes": ["github-runner"],
       "automerge": false
     },

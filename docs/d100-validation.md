@@ -105,7 +105,7 @@ bash scripts/v3/images.sh candidate
 python3 scripts/v3/run.py
 ```
 
-- [OS のビルド](../scripts/v3/base.sh)は Buildroot 2026.11 の配布ファイルと取得したソースのハッシュを検証する。[Buildroot 設定](../scripts/v3/audioos_defconfig)と[カーネル設定](../scripts/v3/linux.config)から Linux 6.18.7、systemd、ALSA を用意する。USB Audio、xHCI、virtio のブロックデバイスと乱数デバイス、ext4 は組み込み必須。再ビルド時に再利用するのはソースのダウンロードキャッシュ。並列数は `JOBS` で指定できる。
+- [OS のビルド](../scripts/v3/base.sh)は[バージョン定義](../scripts/versions.env)で指定した Buildroot の配布ファイルと取得したソースのハッシュを検証する。[Buildroot 設定](../scripts/v3/audioos_defconfig)と[カーネル設定](../scripts/v3/linux.config)から、同じ定義で指定した Linux と systemd、ALSA を用意する。USB Audio、xHCI、virtio のブロックデバイスと乱数デバイス、ext4 は組み込み必須。再ビルド時に再利用するのはソースのダウンロードキャッシュ。並列数は `JOBS` で指定できる。
 - [イメージ作成](../scripts/v3/images.sh)は版ごとに空の Cargo 出力先を使い、[既存の配布手順](../scripts/package-os.sh)で両アーカイブを作る。クロスリンクに使う ALSA は V2 の SHA-256 一覧に固定し、ゲスト内では Buildroot のライブラリを使う。[ルートファイルシステム作成処理](../scripts/v3/rootfs.sh)が 128 MiB の ext4 に役割ごとの実行ファイル、配布用サービス、試験設定を入れる。
 - [Host](../scripts/v3/host.env) は単体モードでローカル WAV を再生する。[Target](../scripts/v3/target.env) はゲスト内のループバックから実際の送信処理で渡された PCM を受け取る。各ゲストで該当役割のサービスだけを有効化する。[検査用ユニット](../scripts/v3/audioos-v3@.service)はサービスを起動せず、自動起動済み・有効・再起動 0 回を検査し、試験後に電源を切る。
 - 初回の復旧用に、同一コミットから仮想 ALSA カード名の異なる 2 版を作る。基準版 A は `hw:V3A,0`、新版 B は `hw:V3B,0`。これは試験用の設定変更で、過去の正式リリースとの移行試験は含まない。起動時に外部 NIC と実音声出力を無効化し、ディスクの書き込みは一時領域に隔離する。
@@ -144,7 +144,8 @@ sudo apt-get install -y iproute2 libasound2-dev pkg-config python3-venv sshfs op
 test -c /dev/fuse || sudo modprobe fuse
 python3 -m venv target/v4/venv
 source target/v4/venv/bin/activate
-python3 -m pip install playwright==1.62.0
+source scripts/versions.env
+python3 -m pip install "playwright==$PLAYWRIGHT_VERSION"
 export V4_CHROMIUM="$(command -v google-chrome || command -v chromium)"
 bash scripts/v4/build.sh
 pnpm install --frozen-lockfile

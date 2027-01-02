@@ -280,3 +280,20 @@ python3 -B scripts/v7/run_v7.py pilot
 | `chore:`、`refactor:`、`docs:`、`test:`、`ci:` のみ           | 発行なし         |
 
 初回のリリース対象変更は `v1.0.0` になります。Squash merge の場合は最終コミットのメッセージに上記の形式を使います。リポジトリ全体で Git タグ `vX.Y.Z` と GitHub Releases を共有します。Cargo の `0.0.0` は非公開クレート用の固定値です。npm や crates.io へのパッケージ公開、バージョン更新コミットは行いません。
+
+### ツールと OS のバージョンを更新する
+
+npm、Cargo、Node.js、GitHub Actions は [Renovate](renovate.json) が各定義ファイルを更新します。それ以外のバージョンは [scripts/versions.env](scripts/versions.env) にまとめ、スクリプトと CI はこのファイルを読みます。別の場所に直接書くと CI が失敗します。
+
+| 対象                                               | 更新方法                                                              |
+| -------------------------------------------------- | --------------------------------------------------------------------- |
+| Playwright、fnm、GitHub Actions の Ubuntu          | Renovate の PR を確認し、該当するワークフローを手動実行してからマージ |
+| Buildroot、Linux カーネル、V2 の Debian パッケージ | 次のコマンドでバージョンとハッシュを更新                              |
+
+```sh
+python3 scripts/update-versions.py                # 更新の有無だけを表示
+python3 scripts/update-versions.py --write        # すべて更新
+python3 scripts/update-versions.py --write linux  # 対象を指定（buildroot / linux / debian）
+```
+
+Linux は指定中の系列（例: 6.18.x）の最新版を選びます。系列を変えるときは `LINUX_VERSION` を `7.0` のように書き換え、[カーネル設定](scripts/v3/linux.config)も確認してから実行します。Debian の署名の確認には `debian-archive-keyring` と `gpgv` が必要です。更新後は [V2](.github/workflows/v2.yml) と [V3](.github/workflows/v3.yml) を変更したブランチで手動実行して確認します。

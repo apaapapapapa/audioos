@@ -6,7 +6,8 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/v6.yml"
-      - "scripts/versions.env"
+      - "pyproject.toml"
+      - "uv.lock"
       - "scripts/v6/**"
       - "web/src/**"
       - "host-os/runtime/src/**"
@@ -29,13 +30,14 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
       - name: Prepare browser, packages and production PWA
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config python3-venv
-          python3 -m venv target/v4/venv
-          source scripts/versions.env
-          target/v4/venv/bin/python3 -m pip install "playwright==$PLAYWRIGHT_VERSION"
+          sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+          uv sync --locked
           command -v google-chrome
           bash scripts/v4/build.sh
           pnpm install --frozen-lockfile
@@ -45,7 +47,7 @@ jobs:
       - name: Test the three sources with the packaged Host and Target on loopback
         run: |
           export V4_CHROMIUM="$(command -v google-chrome)"
-          target/v4/venv/bin/python3 -B scripts/v6/controls.py
+          uv run --locked python3 -B scripts/v6/controls.py
 
   timed:
     strategy:

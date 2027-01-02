@@ -21,9 +21,14 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
       - run: pnpm install --frozen-lockfile
-      - name: Check that versions are defined only in scripts/versions.env
+      - name: Check that tool versions are defined only once
         run: python3 -B scripts/test_update_versions.py
+      - name: Install the locked Python test tools
+        run: uv sync --locked
       - run: pnpm check
       - run: pnpm test
       - run: pnpm build

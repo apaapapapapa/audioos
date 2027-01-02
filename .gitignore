@@ -18,3 +18,4 @@ coverage/
 /.audioos/
 /scripts/v5-v7/results/
 __pycache__/
+.venv/

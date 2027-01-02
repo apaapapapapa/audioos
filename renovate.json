@@ -14,7 +14,7 @@
   "ignoreTests": false,
   "rebaseWhen": "auto",
   "lockFileMaintenance": {
-    "description": "Refresh transitive Cargo and pnpm dependencies weekly, merged by hand",
+    "description": "Refresh transitive Cargo, pnpm and uv dependencies weekly, merged by hand",
     "enabled": true
   },
   "customManagers": [
@@ -25,6 +25,14 @@
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z_]+_VERSION=(?<currentValue>\\S+)"
       ]
+    },
+    {
+      "description": "uv itself, which setup-uv and scripts/ubuntu.sh read from pyproject.toml",
+      "customType": "regex",
+      "managerFilePatterns": ["pyproject.toml"],
+      "matchStrings": ["required-version = \"==(?<currentValue>\\d+\\.\\d+\\.\\d+)\""],
+      "depNameTemplate": "uv",
+      "datasourceTemplate": "pypi"
     },
     {
       "description": "Runner labels in job matrices, together with the detected runs-on labels",

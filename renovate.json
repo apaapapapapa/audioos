@@ -13,11 +13,52 @@
   "automergeStrategy": "squash",
   "ignoreTests": false,
   "rebaseWhen": "auto",
+  "lockFileMaintenance": {
+    "description": "Refresh transitive Cargo and pnpm dependencies weekly, merged by hand",
+    "enabled": true
+  },
+  "customManagers": [
+    {
+      "description": "Playwright in CI and the V4 procedure. scripts/ubuntu.sh reads v6.yml",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yml$/", "docs/d100-validation.md"],
+      "matchStrings": ["pip install playwright==(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "playwright",
+      "datasourceTemplate": "pypi"
+    },
+    {
+      "description": "fnm in the Ubuntu setup and its documentation",
+      "customType": "regex",
+      "managerFilePatterns": ["scripts/ubuntu.sh", "docs/ubuntu.md"],
+      "matchStrings": [
+        "--version '=(?<currentValue>\\d+\\.\\d+\\.\\d+)' fnm",
+        "fnm がない場合だけ Cargo で (?<currentValue>\\d+\\.\\d+\\.\\d+) を"
+      ],
+      "depNameTemplate": "fnm",
+      "datasourceTemplate": "crate"
+    }
+  ],
   "packageRules": [
     {
       "description": "Automatically merge major, minor and patch updates after CI passes",
       "matchUpdateTypes": ["major", "minor", "patch"],
       "automerge": true
+    },
+    {
+      "description": "Runner images need a manual review. Labels in job matrices are not detected",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["github-runner"],
+      "automerge": false
+    },
+    {
+      "description": "Pull request CI does not exercise these",
+      "matchPackageNames": [
+        "playwright",
+        "fnm",
+        "actions/upload-artifact",
+        "actions/download-artifact"
+      ],
+      "automerge": false
     }
   ]
 }

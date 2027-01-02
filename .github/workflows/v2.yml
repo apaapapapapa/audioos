@@ -7,6 +7,8 @@ on:
     paths:
       - ".github/workflows/v2.yml"
       - "scripts/v2/**"
+      - "scripts/check-playback.py"
+      - "scripts/v5/clock.c"
 
 permissions:
   contents: read

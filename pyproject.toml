@@ -5,7 +5,7 @@ description = "Browser tests for V4 and V6. Every other script uses only the sta
 requires-python = ">=3.12"
 
 [dependency-groups]
-dev = ["playwright==1.62.0"]
+dev = ["playwright==1.66.1"]
 
 [tool.uv]
 package = false

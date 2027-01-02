@@ -39,6 +39,10 @@ function App() {
   const playing = () => player.status()?.playing;
   const loading = () => player.status()?.loading;
   const selecting = () => playing() || loading() || player.status()?.paused;
+  const pure = () => player.status()?.purePlayback;
+  const lockedSource = () => pure() || player.status()?.prefetch || player.status()?.lockPcm;
+  const showPure = () =>
+    mode() === "standalone" && player.status()?.sourceMode === "album" && pure() !== undefined;
   const mib = (bytes = 0) => Math.round((bytes / 1048576) * 10) / 10;
 
   return (
@@ -135,7 +139,7 @@ function App() {
                 {([mode, label]) => (
                   <button
                     aria-pressed={player.status()?.sourceMode === mode ? "true" : "false"}
-                    disabled={busy() || selecting()}
+                    disabled={busy() || selecting() || lockedSource()}
                     onClick={() => player.send(mode)}
                   >
                     {label}
@@ -144,6 +148,19 @@ function App() {
               </For>
             </div>
           </div>
+          {showPure() && (
+            <div class={styles.sourceOptions}>
+              <span>Pure Playback Mode</span>
+              <button
+                aria-label="Pure Playback Mode"
+                aria-pressed={pure() ? "true" : "false"}
+                disabled={busy() || selecting() || player.status()?.prefetch}
+                onClick={() => player.send(!pure())}
+              >
+                {pure() ? "有効" : "無効"}
+              </button>
+            </div>
+          )}
           <div class={styles.detail}>
             <span>
               {player.status()?.sourceMode === "album"
@@ -151,6 +168,9 @@ function App() {
                 : player.status()?.sourceMode === "track"
                   ? "曲ごとに再生前に先読み"
                   : "再生しながら音源を読み込み"}
+              {pure() && " · 再生記録はメモリに保持"}
+              {player.status()?.prefetch && " · CPU プリフェッチ試験中"}
+              {player.status()?.lockPcm && " · PCM ページ固定を指定"}
               {selecting() && " · 停止後に変更できます"}
             </span>
             {player.status()?.sourceMode !== "streaming" && (

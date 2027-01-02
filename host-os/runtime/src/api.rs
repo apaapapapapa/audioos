@@ -67,6 +67,9 @@ pub struct Status {
     pub playing: bool,
     pub failed: bool,
     pub source_mode: SourceMode,
+    pub pure_playback: bool,
+    pub prefetch: bool,
+    pub lock_pcm: bool,
     pub loading: bool,
     pub paused: bool,
     pub memory_bytes: usize,
@@ -121,6 +124,20 @@ async fn submit(live: &Playback, action: Action) -> Reply {
 async fn source(State(control): State<Control>, Json(mode): Json<SourceMode>) -> Reply {
     let live = control.live.as_ref().ok_or(StatusCode::CONFLICT)?;
     submit(live, Action::Select(mode)).await
+}
+
+async fn pure(State(control): State<Control>, Json(enabled): Json<bool>) -> Reply {
+    let live = control.live.as_ref().ok_or(StatusCode::CONFLICT)?;
+    submit(live, Action::Pure(enabled)).await
+}
+
+async fn report(State(control): State<Control>) -> impl IntoResponse {
+    // Release the watch borrow before serialization on the HTTP thread.
+    let report = control.live.and_then(|live| live.report.borrow().clone());
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(report.as_deref()).into_response(),
+    )
 }
 
 async fn status(State(control): State<Control>) -> impl IntoResponse {
@@ -235,6 +252,9 @@ pub fn live(
         Status {
             mode,
             source_mode: settings.mode,
+            pure_playback: settings.pure,
+            prefetch: settings.prefetch,
+            lock_pcm: settings.lock_pcm,
             memory_limit_bytes: settings.limit,
             ..Status::default()
         },
@@ -257,6 +277,7 @@ fn router(control: Control) -> Router {
         .route("/api/events", get(events))
         .route("/api/queue", put(queue))
         .route("/api/source", put(source))
+        .route("/api/pure", get(report).put(pure))
         .route("/api/command", post(command))
         .layer(DefaultBodyLimit::max(32 * 1024))
         .with_state(control)

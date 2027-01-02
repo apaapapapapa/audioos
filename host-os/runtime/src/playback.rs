@@ -1,10 +1,13 @@
 //! One blocking playback thread owns the file and sink. No per-block HTTP or UI updates.
+mod hints;
 mod memory;
+mod pure;
 use crate::api::{Command, Now, Status};
 use audioos_audio_output::{Format, Output, Route};
 use audioos_playback_engine::wav::Wave;
 use memory::Cache;
 pub use memory::{Settings, SourceMode};
+use pure::Pure;
 use serde::Serialize;
 use std::{
     fs::File,
@@ -65,6 +68,7 @@ pub enum Action {
     Replace(Vec<usize>, usize),
     Control(Command),
     Select(SourceMode),
+    Pure(bool),
 }
 
 pub enum Rejected {
@@ -78,6 +82,7 @@ type Request = (Action, oneshot::Sender<Result<Status, Rejected>>);
 #[derive(Clone)]
 pub struct Playback {
     pub library: Arc<[Recording]>,
+    pub report: watch::Receiver<Option<Arc<pure::Report>>>,
     tx: mpsc::SyncSender<Request>,
 }
 
@@ -99,7 +104,10 @@ impl Playback {
             .map(Recording::load)
             .collect::<io::Result<_>>()?;
         let (tx, rx) = mpsc::sync_channel(8);
+        let pure = Pure::default();
+        let report = pure.last.subscribe();
         let worker = Worker {
+            pure,
             library: library.clone(),
             route,
             updates,
@@ -114,7 +122,11 @@ impl Playback {
         std::thread::Builder::new()
             .name("playback".into())
             .spawn(move || worker.run(rx))?;
-        Ok(Self { library, tx })
+        Ok(Self {
+            library,
+            report,
+            tx,
+        })
     }
 
     pub async fn request(&self, action: Action) -> Result<Status, Rejected> {
@@ -163,6 +175,7 @@ struct Worker {
     stream: Option<Stream>,
     settings: Settings,
     cache: Cache,
+    pure: Pure,
     paused: bool,
 }
 
@@ -204,7 +217,19 @@ impl Worker {
 
     fn validate(&self, action: &Action) -> Result<(), Rejected> {
         let queue = match action {
-            Action::Select(_) if self.stream.is_some() || self.cache.loading() || self.paused => {
+            Action::Select(_) | Action::Pure(_)
+                if self.stream.is_some() || self.cache.loading() || self.paused =>
+            {
+                return Err(Rejected::Busy);
+            }
+            Action::Select(mode) if *mode != SourceMode::Album && self.settings.album_only() => {
+                return Err(Rejected::Busy);
+            }
+            Action::Pure(_)
+                if self.settings.mode != SourceMode::Album
+                    || self.settings.prefetch
+                    || matches!(self.route, Route::Remote(_)) =>
+            {
                 return Err(Rejected::Busy);
             }
             Action::Control(Command::Pause | Command::Play) if self.cache.loading() => {
@@ -252,23 +277,34 @@ impl Worker {
                 });
             return Ok(());
         };
+        let position_ms = self.pure.position(self.frame * 1000 / u64::from(format.rate));
         self.stream = Some(Stream {
             input,
             output: self.route.open(format)?,
             format,
             submitted: self.frame,
-            position_ms: Arc::new(AtomicU64::new(self.frame * 1000 / u64::from(format.rate))),
+            position_ms,
         });
         Ok(())
     }
 
+    fn finish_report(&mut self, outcome: &'static str) {
+        let id = self.current().map(|r| r.id);
+        self.pure.finish(outcome, id, self.frame);
+    }
+
     fn apply(&mut self, action: Action) -> io::Result<()> {
         match action {
+            Action::Pure(enabled) => self.settings.pure = enabled,
             Action::Select(mode) => {
                 self.settings.mode = mode;
             }
             Action::Replace(queue, index) => {
                 self.stream = None;
+                self.finish_report("replaced");
+                if self.settings.pure {
+                    self.pure.begin(queue.len() - index);
+                }
                 // Skipping within the same loaded album must work with the NAS disconnected.
                 if self.settings.mode != SourceMode::Album
                     || self.queue != queue
@@ -286,15 +322,20 @@ impl Worker {
                     self.index = 0;
                     self.frame = 0;
                 }
+                if self.settings.pure && !self.paused && self.current().is_some() {
+                    self.pure.begin(self.queue.len() - self.index);
+                }
                 self.open()?;
             }
             Action::Control(Command::Pause) if self.stream.is_some() => {
                 // Drain accepted frames before closing. Resume at exactly the next frame.
                 self.finish_stream()?;
                 self.paused = true;
+                self.pure.paused();
             }
             Action::Control(Command::Stop) => {
                 self.stream = None;
+                self.finish_report("stopped");
                 self.cache = Cache::default();
                 self.paused = false;
                 self.index = 0;
@@ -339,7 +380,7 @@ impl Worker {
         stream.update_position();
         stream.input = Input::Memory(data);
         stream.submitted = 0;
-        stream.position_ms = Arc::new(AtomicU64::new(0));
+        stream.position_ms = self.pure.position(0);
         self.index += 1;
         self.frame = 0;
         Ok(true)
@@ -348,7 +389,7 @@ impl Worker {
     // Publish at preload completion and track boundaries. Device backpressure controls playback speed.
     fn pump(&mut self) -> io::Result<bool> {
         if self.cache.loading() {
-            self.cache.step(&self.library, self.settings.limit)?;
+            self.cache.step(&self.library, self.settings)?;
             if self.cache.loading() {
                 return Ok(false);
             }
@@ -367,11 +408,16 @@ impl Worker {
             }
             Input::Memory(data) => {
                 let start = stream.submitted as usize * width;
+                if self.settings.prefetch {
+                    let block = stream.format.block_frames() * width;
+                    hints::next(data, start + len, block);
+                }
                 &data[start..start + len]
             }
         };
         stream.output.write_frames(bytes)?;
         stream.submitted += frames;
+        self.pure.submitted(frames);
         self.frame = stream.update_position();
         if stream.submitted < total {
             return Ok(false);
@@ -395,7 +441,10 @@ impl Worker {
             self.stream = None;
             self.cache = Cache::default();
             self.paused = false;
+            self.finish_report("failed");
             eprintln!("Playback stopped: {error}");
+        } else if self.stream.is_none() && !self.cache.loading() && !self.paused {
+            self.finish_report("complete");
         }
         let record = self.current();
         let status = Status {
@@ -410,6 +459,9 @@ impl Worker {
             }),
             playing: self.stream.is_some(),
             source_mode: self.settings.mode,
+            pure_playback: self.settings.pure,
+            prefetch: self.settings.prefetch,
+            lock_pcm: self.settings.lock_pcm,
             loading: self.cache.loading(),
             paused: self.paused,
             memory_bytes: self.cache.bytes,
@@ -417,6 +469,13 @@ impl Worker {
             failed: error.is_some(),
             mode: self.updates.borrow().snapshot().mode,
         };
+        if status.loading {
+            self.pure.event("loading", status.track_id, self.frame);
+        } else if status.playing {
+            self.pure.event("playing", status.track_id, self.frame);
+        } else if status.paused {
+            self.pure.event("paused", status.track_id, self.frame);
+        }
         let position = self.stream.as_ref().map(|s| Arc::clone(&s.position_ms));
         self.updates.send_replace(Now::Live(status, position));
         status
@@ -453,7 +512,11 @@ mod tests {
                 mode: SourceMode::Track,
                 limit: bytes as usize,
                 gapless: false,
+                pure: false,
+                prefetch: false,
+                lock_pcm: false,
             },
+            pure: Pure::default(),
             cache: Cache::default(),
             paused: false,
         };

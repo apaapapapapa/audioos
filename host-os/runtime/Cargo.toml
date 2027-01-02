@@ -9,6 +9,7 @@ default = ["local-output"]
 local-output = ["audioos-audio-output/alsa"]
 
 [dependencies]
+libc = "0.2"
 audioos-audio-output = { path = "../../audio-output", default-features = false }
 audioos-playback-engine = { path = "../../playback-engine" }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }

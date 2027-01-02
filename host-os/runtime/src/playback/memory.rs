@@ -23,6 +23,9 @@ pub struct Settings {
     pub mode: SourceMode,
     pub limit: usize,
     pub gapless: bool,
+    pub pure: bool,
+    pub prefetch: bool,
+    pub lock_pcm: bool,
 }
 
 impl Settings {
@@ -57,7 +60,38 @@ impl Settings {
             mode,
             limit,
             gapless,
+            pure: false,
+            prefetch: false,
+            lock_pcm: false,
         })
+    }
+
+    pub fn options(mut self, standalone: bool) -> io::Result<Self> {
+        fn flag(name: &str) -> io::Result<bool> {
+            match std::env::var_os(name).as_deref().map(OsStr::to_str) {
+                None | Some(Some("0")) => Ok(false),
+                Some(Some("1")) => Ok(true),
+                _ => Err(io::Error::other(format!("{name} must be 0 or 1"))),
+            }
+        }
+        self.pure = flag("AUDIOOS_PURE_PLAYBACK")?;
+        self.prefetch = flag("AUDIOOS_PREFETCH")?;
+        self.lock_pcm = flag("AUDIOOS_LOCK_PCM")?;
+        if self.album_only() && (!standalone || self.mode != SourceMode::Album) {
+            return Err(io::Error::other(
+                "Pure playback, prefetch and PCM locking require standalone album mode",
+            ));
+        }
+        if self.prefetch && (self.pure || !super::hints::SUPPORTED) {
+            return Err(io::Error::other(
+                "prefetch requires x86-64 or ARM64 with Pure playback off",
+            ));
+        }
+        Ok(self)
+    }
+
+    pub fn album_only(self) -> bool {
+        self.pure || self.prefetch || self.lock_pcm
     }
 
     // Validate the entire queue before disturbing an active stream. Track mode
@@ -94,8 +128,32 @@ struct Reading {
     size: usize,
 }
 
+// All locks belong to the same album and are released together. Keep the
+// allocation alive until munlock, including cancellation and error paths.
+struct Locked(Arc<Vec<u8>>);
+
+impl Locked {
+    fn new(data: Arc<Vec<u8>>) -> io::Result<Self> {
+        // SAFETY: the immutable Vec owns this complete, initialized range.
+        if unsafe { libc::mlock(data.as_ptr().cast(), data.len()) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Self(data))
+    }
+}
+
+impl Drop for Locked {
+    fn drop(&mut self) {
+        // SAFETY: the Arc still holds the exact allocation locked above.
+        unsafe {
+            libc::munlock(self.0.as_ptr().cast(), self.0.len());
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Cache {
+    locks: Vec<Locked>,
     ready: HashMap<usize, Arc<Vec<u8>>>,
     pending: std::vec::IntoIter<usize>,
     reading: Option<Reading>,
@@ -118,13 +176,13 @@ impl Cache {
 
     // Return to the command loop after each chunk. Do not open the sink until
     // every requested PCM payload is present and the source files are closed.
-    pub fn step(&mut self, library: &[Recording], limit: usize) -> io::Result<()> {
+    pub fn step(&mut self, library: &[Recording], settings: Settings) -> io::Result<()> {
         let id = self.pending.as_slice()[0];
         if self.reading.is_none() {
             let record = &library[id];
             let file = record.open(0)?;
             let size = usize::try_from(record.wave.pcm_bytes()).map_err(io::Error::other)?;
-            if size > limit - self.bytes {
+            if size > settings.limit - self.bytes {
                 return Err(io::Error::other("PCM memory limit exceeded"));
             }
             let mut data = Vec::new();
@@ -139,7 +197,11 @@ impl Cache {
         self.bytes += end - start;
         if end == reading.size {
             let completed = self.reading.take().unwrap();
-            self.ready.insert(id, Arc::new(completed.data));
+            let data = Arc::new(completed.data);
+            if settings.lock_pcm {
+                self.locks.push(Locked::new(data.clone())?);
+            }
+            self.ready.insert(id, data);
             self.pending.next();
         }
         Ok(())

@@ -47,6 +47,7 @@ dependencies = [
  "audioos-playback-engine",
  "axum",
  "futures-util",
+ "libc",
  "serde",
  "tokio",
  "tower",

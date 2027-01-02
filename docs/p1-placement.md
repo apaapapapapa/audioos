@@ -1,6 +1,6 @@
 # P1　再生スレッドの CPU 固定と USB IRQ の比較
 
-**既定は CPU 固定なし、IRQ 変更なし。** [V5 の配置比較](d100-validation.md#v5-standalone)では固定時にバッファの最小残量が減った。採用する CPU は機材ごとに決める。[短時間の CI 記録](d100-validation.md#v7-09-cpu-固定と-usb-irq-の配置試験)も参照する。まず再生スレッドの配置だけを比較し、USB の割り込み先を試すときは再生スレッドを同じ CPU にそろえる。コア隔離、リアルタイム優先度、governor は変更しない。
+**既定は CPU 固定なし、IRQ 変更なし。** [V5 の配置比較](d100-validation.md#v5-standalone)では固定時にバッファの最小残量が減った。採用する CPU は機材ごとに決める。[短時間の CI 記録](d100-validation.md#v7-09-cpu-固定と-usb-irq-の配置試験)と [WSL2 での実測結果](p1-measurements.md#wsl2-の-cpu-固定試験)も参照する。まず再生スレッドの配置だけを比較し、USB の割り込み先を試すときは再生スレッドを同じ CPU にそろえる。コア隔離、リアルタイム優先度、governor は変更しない。
 
 ## 1. 仮想出力で CPU 固定を比較する
 

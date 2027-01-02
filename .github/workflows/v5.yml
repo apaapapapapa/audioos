@@ -17,17 +17,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        runner: [ubuntu-26.04, ubuntu-26.04-arm]
         case: [switch]
         ms: [80, 500]
         include:
           - case: switch
             minutes: 15
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             case: compare
             ms: 500
             minutes: 220
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             case: compare-buffer
             ms: 80
             minutes: 220

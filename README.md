@@ -192,6 +192,8 @@ Host の制御 API は `127.0.0.1:8787` で待ち受けます。認証は未実�
 
 [D-100 用 USB トランスポートの試作・評価計画](docs/d100-validation.md) に、実機を使わない試験（V1〜V5）、メモリ再生の検証（V6）、再生方式の負荷と耐久性の比較（V7）、Raspberry Pi 5 の購入条件、実機での測定と比較試聴（P0〜P5）をまとめています。
 
+[次の開発と試験](docs/playback-plan.md)では、V7 の方式別 8 時間試験、開発優先度 P0〜P2、Pure Playback Mode の設計案を扱います。[CPU キャッシュの検証手順](docs/cpu-cache.md)では、現行のアルバム RAM で始められる予備試験と、D-100 の出力測定・ブラインド試聴を分けています。
+
 ```sh
 pnpm check
 pnpm test

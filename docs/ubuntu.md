@@ -42,7 +42,7 @@ python3 scripts/v5-v7/start.py day
 
 - 短時間の通し確認には `python3 scripts/v5-v7/start.py quick` を使います。音源時間は 5 分 1 秒です。
 - 枯渇の原因を調べる場合は `bash scripts/ubuntu.sh test --control` の後、`python3 scripts/v5-v7/start.py control` で Host を通さず 2 分間測定できます。仮想出力は共通で、この結果だけで原因は確定しません。
-- V7 の 8 時間試験は `python3 scripts/v5-v7/start.py v7-track`、`v7-album`、`v7-streaming` を 1 つずつ実行します。[判定基準](d100-validation.md#v7-comparison)に沿って、同一条件の連続試行として記録します。
+- V7 の 8 時間試験は `python3 scripts/v5-v7/start.py v7-track`、`v7-album`、`v7-streaming` を 1 つずつ実行します。[判定基準](d100-validation.md#v7-comparison)に沿って、同一条件の連続試行として記録します。[1 月 2 日の結果を踏まえた試験順と確認項目](playback-plan.md)も参照してください。
 - コース一覧は `python3 scripts/v5-v7/start.py list` で確認できます。実機 USB の確認は独立した任意手順です。
 
 ## 3. 開発環境を作る

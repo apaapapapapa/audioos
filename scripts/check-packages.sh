@@ -14,7 +14,9 @@ if grep -q '^audioos-target ' <<< "$host_tree"; then
 fi
 
 engine_tree=$(runtime_tree audioos-playback-engine)
-[[ "$engine_tree" != *$'\n'* ]] || { echo "The engine must stay device-independent" >&2; exit 1; }
+[[ "$engine_tree" != *$'\n'* ]] || {
+  echo "The engine must stay device-independent" >&2; exit 1
+}
 
 # Only the PCM library and its ALSA dependencies belong on the Target.
 target_tree=$(runtime_tree audioos-target)
@@ -27,8 +29,8 @@ work=$(mktemp -d)
 # shellcheck disable=SC2329 # Called by the trap.
 cleanup() {
   if [[ -n ${receiver_pid:-} ]]; then
-    kill "$receiver_pid" 2>/dev/null || true
-    wait "$receiver_pid" 2>/dev/null || true
+    kill "$receiver_pid" 2> /dev/null || true
+    wait "$receiver_pid" 2> /dev/null || true
   fi
   rm -rf -- "$work"
 }

@@ -1,4 +1,5 @@
 """Optional V6 capacity test. Reserve at least 1 GiB of free RAM. No DAC required."""
+
 import os
 import struct
 import sys
@@ -18,8 +19,24 @@ def sparse(folder, key, rate, bits, seconds):
     width = bits // 4
     size = width * rate * seconds
     with path.open("wb") as f:
-        f.write(struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + size, b"WAVE", b"fmt ",
-                            16, 1, 2, rate, rate * width, width, bits, b"data", size))
+        f.write(
+            struct.pack(
+                "<4sI4s4sIHHIIHH4sI",
+                b"RIFF",
+                36 + size,
+                b"WAVE",
+                b"fmt ",
+                16,
+                1,
+                2,
+                rate,
+                rate * width,
+                width,
+                bits,
+                b"data",
+                size,
+            )
+        )
         f.write(bytes([key]) * MARKER)
         f.truncate(size + 44)
     return path
@@ -71,14 +88,18 @@ def verify(sink, proc, paths, size):
     boundary = paused["elapsedMs"] * BPS // 1000
     wait_for(lambda: sink.size >= boundary + MARKER)
     data = sink.path.read_bytes()
-    require(data[MARKER:boundary] == bytes(boundary - MARKER)
-            and data[boundary:boundary + MARKER] == bytes([12]) * MARKER,
-            "Wrong PCM at the switch from track 7 to 12")
+    require(
+        data[MARKER:boundary] == bytes(boundary - MARKER)
+        and data[boundary : boundary + MARKER] == bytes([12]) * MARKER,
+        "Wrong PCM at the switch from track 7 to 12",
+    )
     api("command", "pause")
     stopped = api("command", "stop")
     require(not stopped["playing"] and not stopped["failed"] and stopped["memoryBytes"] == 0, stopped)
-    print(f"V6 capacity: {size} PCM bytes, offline switch at byte {boundary}, "
-          f"Host RSS KiB before/loaded/stopped: {baseline}/{full}/{rss(proc.pid)}")
+    print(
+        f"V6 capacity: {size} PCM bytes, offline switch at byte {boundary}, "
+        f"Host RSS KiB before/loaded/stopped: {baseline}/{full}/{rss(proc.pid)}"
+    )
 
 
 if __name__ == "__main__":

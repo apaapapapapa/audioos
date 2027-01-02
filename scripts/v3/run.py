@@ -1,4 +1,5 @@
 """Verify saved A, candidate B and rollback to the very same A in six cold boots."""
+
 import hashlib
 import re
 import subprocess
@@ -38,8 +39,7 @@ def check_serial(serial, release, role):
     # The serial getty can print its prompt and control sequences without a newline just
     # before a service marker. Drop the sequences, strip only that literal prompt, then
     # compare exactly.
-    lines = (line.strip().removeprefix("audioos-v3 login: ")
-             for line in ESCAPES.sub("", serial).splitlines())
+    lines = (line.strip().removeprefix("audioos-v3 login: ") for line in ESCAPES.sub("", serial).splitlines())
     observed = [line for line in lines if line.startswith("V3_")]
     if observed != required or "Kernel panic" in serial:
         raise ValueError(f"Wrong boot, playback or service state for {release}/{role}: {observed}")
@@ -49,16 +49,45 @@ def boot(phase, release, role, hashes, logs):
     folder = OUT / release
     verify(folder, hashes)
     args = [
-        "qemu-system-aarch64", "-machine", "virt", "-cpu", "cortex-a72",
-        "-accel", "tcg,thread=single", "-smp", "1", "-m", "1024", "-nodefaults",
-        "-nic", "none", "-no-reboot", "-display", "none", "-serial", "stdio", "-monitor", "none",
-        "-kernel", "Image", "-append",
+        "qemu-system-aarch64",
+        "-machine",
+        "virt",
+        "-cpu",
+        "cortex-a72",
+        "-accel",
+        "tcg,thread=single",
+        "-smp",
+        "1",
+        "-m",
+        "1024",
+        "-nodefaults",
+        "-nic",
+        "none",
+        "-no-reboot",
+        "-display",
+        "none",
+        "-serial",
+        "stdio",
+        "-monitor",
+        "none",
+        "-kernel",
+        "Image",
+        "-append",
         "console=ttyAMA0 root=/dev/vda rootwait rw panic=1 quiet systemd.show_status=no",
-        "-drive", f"if=none,id=disk,file={role}.ext4,format=raw,snapshot=on",
-        "-device", "virtio-blk-pci,drive=disk",
-        "-object", "rng-random,id=rng,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng",
-        "-audiodev", "none,id=silent", "-device", "qemu-xhci,id=usb",
-        "-device", "usb-audio,id=dac,bus=usb.0,audiodev=silent",
+        "-drive",
+        f"if=none,id=disk,file={role}.ext4,format=raw,snapshot=on",
+        "-device",
+        "virtio-blk-pci,drive=disk",
+        "-object",
+        "rng-random,id=rng,filename=/dev/urandom",
+        "-device",
+        "virtio-rng-pci,rng=rng",
+        "-audiodev",
+        "none,id=silent",
+        "-device",
+        "qemu-xhci,id=usb",
+        "-device",
+        "usb-audio,id=dac,bus=usb.0,audiodev=silent",
     ]
     log = logs / f"{phase}-{role}.log"
     print(f"Boot {phase}/{role} from {release}: {hashes[role + '.ext4']}", flush=True)
@@ -68,8 +97,9 @@ def boot(phase, release, role, hashes, logs):
         print(f"kernel={hashes['Image']} ext4={hashes[role + '.ext4']}", file=f)
         print(" ".join(args), file=f, flush=True)
         offset = f.tell()
-        result = subprocess.run(args, cwd=folder, stdout=f, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, timeout=180, check=False)
+        result = subprocess.run(
+            args, cwd=folder, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=180, check=False
+        )
     serial = log.read_bytes()[offset:].decode(errors="replace")
     print(serial, flush=True)
     result.check_returncode()

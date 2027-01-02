@@ -1,4 +1,5 @@
 """Control the production PWA in a touch browser. Only the browser goes offline."""
+
 import argparse
 import os
 import signal
@@ -21,8 +22,7 @@ def preview():
     with socket.create_server(("127.0.0.1", 0)) as probe:
         port = probe.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
-    cmd = [str(ROOT / "node_modules/.bin/vp"), "preview", "--host", "127.0.0.1",
-           "--port", str(port), "--strictPort"]
+    cmd = [str(ROOT / "node_modules/.bin/vp"), "preview", "--host", "127.0.0.1", "--port", str(port), "--strictPort"]
 
     def ready():
         require(proc.poll() is None, "Preview stopped")
@@ -111,14 +111,17 @@ def exercise(browser, url, paths, capture, offline, seconds):
     actual = int((capture.size / BPS - 2 * seconds) * 1000)
     require(current["trackId"] == 3 and current["playing"] and not current["failed"], current)
     require(len(streams) > count and mutations == ["PUT"], f"Unexpected commands: {mutations}")
-    require(max(progress, current["elapsedMs"], actual) - min(progress, current["elapsedMs"], actual)
-            <= 1000, f"Playback clocks disagree: {progress}, {current}, {actual}")
-    print(f"Reconnect after {duration:.3f}s: track=3 playing, UI={progress}ms "
-          f"Host={current['elapsedMs']}ms PCM={actual}ms, replayed commands=0")
+    require(
+        max(progress, current["elapsedMs"], actual) - min(progress, current["elapsedMs"], actual) <= 1000,
+        f"Playback clocks disagree: {progress}, {current}, {actual}",
+    )
+    print(
+        f"Reconnect after {duration:.3f}s: track=3 playing, UI={progress}ms "
+        f"Host={current['elapsedMs']}ms PCM={actual}ms, replayed commands=0"
+    )
     wait_for(lambda: not api()["playing"], timeout=75)
     final = api()
-    require(not final["failed"] and final["trackId"] == 3 and
-            final["elapsedMs"] == final["durationMs"], final)
+    require(not final["failed"] and final["trackId"] == 3 and final["elapsedMs"] == final["durationMs"], final)
     expect(page.get_by_text("FINISHED", exact=True)).to_be_visible()
     capture.compare(paths)
     require(not faults and mutations == ["PUT"], (faults, mutations))

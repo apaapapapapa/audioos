@@ -1,4 +1,5 @@
 """V7 plan, measurement and evidence regression tests. The corruption case needs the kit."""
+
 import json
 import sys
 import tempfile
@@ -41,8 +42,9 @@ class Regression(unittest.TestCase):
             summarize([])
 
     def test_network(self):
-        self.assertEqual(network(["", "", "  lo: 1 0 0 0 0 0 0 0 2", "eth0: 3 0 0 0 0 0 0 0 5"]),
-                         {"lo": (1, 2), "eth0": (3, 5)})
+        self.assertEqual(
+            network(["", "", "  lo: 1 0 0 0 0 0 0 0 2", "eth0: 3 0 0 0 0 0 0 0 5"]), {"lo": (1, 2), "eth0": (3, 5)}
+        )
         with self.assertRaises(RuntimeError):
             network(["", ""])
 
@@ -79,24 +81,33 @@ def verify_archive(path, case):
         for i, report in enumerate(summary["trials"]):
             mode = report["mode"]
             prefix = f"{1 + i // 3}-{mode}/"
-            expected.update(prefix + s for s in ("result.json", "progress.json", "phases.jsonl",
-                                                "times.bin", "events.txt", "host.log"))
+            expected.update(
+                prefix + s
+                for s in ("result.json", "progress.json", "phases.jsonl", "times.bin", "events.txt", "host.log")
+            )
             v7.check(json.loads(z.read(prefix + "result.json")) == report, "summary mismatch")
             v7.check(len(z.read(prefix + "times.bin")) == 8 * report["samples"], "lost samples")
             v7.check(len(z.read(prefix + "events.txt").splitlines()) == len(ids), "lost drains")
             rows = [json.loads(r) for r in z.read(prefix + "phases.jsonl").splitlines()]
             v7.check(len(rows) == 2 * len(ids), "lost phase data")
             for n, key in enumerate(ids):
-                pre, play = rows[n * 2:n * 2 + 2]
-                v7.check((pre["phase"], play["phase"]) == ("prepare", "play")
-                         and pre["seq"] == play["seq"] == n + 1 and pre["key"] == play["key"] == key,
-                         "wrong phase or order")
+                pre, play = rows[n * 2 : n * 2 + 2]
+                v7.check(
+                    (pre["phase"], play["phase"]) == ("prepare", "play")
+                    and pre["seq"] == play["seq"] == n + 1
+                    and pre["key"] == play["key"] == key,
+                    "wrong phase or order",
+                )
                 rate, bits = v7.v5.fmt(key)
                 pcm = seconds * rate * (bits // 4)
-                v7.check(play["counts"]["worker_rchar"] == (pcm if mode == "streaming" else 0),
-                         "unexpected playback read volume")
-                v7.check(play["counts"]["worker_syscr"] == (seconds * 50 if mode == "streaming" else 0),
-                         "unexpected number of reads")
+                v7.check(
+                    play["counts"]["worker_rchar"] == (pcm if mode == "streaming" else 0),
+                    "unexpected playback read volume",
+                )
+                v7.check(
+                    play["counts"]["worker_syscr"] == (seconds * 50 if mode == "streaming" else 0),
+                    "unexpected number of reads",
+                )
                 if mode == "track" or (mode == "album" and not n):
                     v7.check(pre["counts"]["worker_rchar"] >= pcm, "preload not captured")
             for phase, samples in [("prepare", rows[::2]), ("play", rows[1::2])]:

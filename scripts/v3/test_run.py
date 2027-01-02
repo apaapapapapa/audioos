@@ -1,4 +1,5 @@
 """Fail closed when the wrong VM starts, checks are missing, or saved images change."""
+
 import hashlib
 import tempfile
 import unittest
@@ -15,9 +16,9 @@ class Verification(unittest.TestCase):
                 (root / name).write_text(name)
 
             def manifest(files):
-                (root / "SHA256SUMS").write_text("".join(
-                    f"{hashlib.sha256((root / f).read_bytes()).hexdigest()}  {f}\n" for f in files
-                ))
+                (root / "SHA256SUMS").write_text(
+                    "".join(f"{hashlib.sha256((root / f).read_bytes()).hexdigest()}  {f}\n" for f in files)
+                )
 
             manifest(run.FILES)
             saved = run.verify(root)
@@ -53,8 +54,10 @@ V3_SERVICE host active restarts=0
                 with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                     run.check_serial(invalid, "baseline", "host")
         # The line seen in CI: console queries and a prompt reset in front of the marker.
-        noise = ("\x1bP+q6E616D65\x1b\\\x1b[18t\x1b7\x1b[32766;32766H\x1b[6n\x1b8\x1b[!p\x1b]104\x1b\\"
-                 "\x1b[0m\x1b[?7h\x1b[1G\x1b[0J\x1b]3008;start=1b03;user=root\x07\x1b7\x1b[6n\x1b8")
+        noise = (
+            "\x1bP+q6E616D65\x1b\\\x1b[18t\x1b7\x1b[32766;32766H\x1b[6n\x1b8\x1b[!p\x1b]104\x1b\\"
+            "\x1b[0m\x1b[?7h\x1b[1G\x1b[0J\x1b]3008;start=1b03;user=root\x07\x1b7\x1b[6n\x1b8"
+        )
         for marker in ("V3_BOOT", "V3_PCM 96000", "V3_PASS", "V3_SERVICE"):
             noisy = serial.replace(marker, noise + marker)
             run.check_serial(noisy, "baseline", "host")

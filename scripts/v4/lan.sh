@@ -2,7 +2,9 @@
 # Only the two disposable namespaces have an audio0 link. Never change a host qdisc.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-[[ $UID != 0 ]] || { echo "Run as an ordinary user with passwordless sudo." >&2; exit 2; }
+[[ $UID != 0 ]] || {
+  echo "Run as an ordinary user with passwordless sudo." >&2; exit 2
+}
 host="aos-h-$$"
 target="aos-t-$$"
 created=()

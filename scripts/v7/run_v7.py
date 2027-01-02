@@ -1,4 +1,5 @@
 """Measure the three AudioOS sources on one Linux Host with clocked virtual ALSA."""
+
 import argparse
 import array
 import hashlib
@@ -69,10 +70,18 @@ def kit():
 def observe(host, sock, plan, out, files, mode, ids, seconds):
     tid, allowed, _ = v5.configure(host, False)
     sizes = {i: path.stat().st_size - 44 for i, path in enumerate(files, 1)}
-    meta = dict(mode=mode, buffer_ms=BUFFER, allowed=allowed, kernel=platform.release(),
-                machine=platform.machine(), started_utc=datetime.now(timezone.utc).isoformat(),
-                host_sha256=digest(HOST), plugin_sha256=digest(PLUGIN),
-                expected_s=len(ids) * seconds, ticks_per_s=os.sysconf("SC_CLK_TCK"))
+    meta = dict(
+        mode=mode,
+        buffer_ms=BUFFER,
+        allowed=allowed,
+        kernel=platform.release(),
+        machine=platform.machine(),
+        started_utc=datetime.now(timezone.utc).isoformat(),
+        host_sha256=digest(HOST),
+        plugin_sha256=digest(PLUGIN),
+        expected_s=len(ids) * seconds,
+        ticks_per_s=os.sysconf("SC_CLK_TCK"),
+    )
     queue = {"index": 0, "tracks": [{"id": k, "durationMs": seconds * 1000} for k in ids]}
     meter = Meter(host.pid, tid)
     rows = []
@@ -99,8 +108,14 @@ def observe(host, sock, plan, out, files, mode, ids, seconds):
                 check(start[0] >= finish[0], "inconsistent marker time")
                 sock.sendall(b"+")
                 prev = current
-                row = dict(seq=seq, key=key, phase="prepare" if playing else "play",
-                           counts=data, rss_kib=current[1], observer_ns=start[0] - finish[0])
+                row = dict(
+                    seq=seq,
+                    key=key,
+                    phase="prepare" if playing else "play",
+                    counts=data,
+                    rss_kib=current[1],
+                    observer_ns=start[0] - finish[0],
+                )
                 rows.append(row)
                 log.write(json.dumps(row) + "\n")
                 log.flush()
@@ -110,28 +125,44 @@ def observe(host, sock, plan, out, files, mode, ids, seconds):
                         check(response.status == (200 if mode == "streaming" else 202), f"queue HTTP {response.status}")
                         state = json.load(response)
                         control.close()
-                        check(state["sourceMode"] == mode and not state["failed"]
-                              and state["loading"] == (mode != "streaming")
-                              and state["playing"] == (mode == "streaming"), state)
+                        check(
+                            state["sourceMode"] == mode
+                            and not state["failed"]
+                            and state["loading"] == (mode != "streaming")
+                            and state["playing"] == (mode == "streaming"),
+                            state,
+                        )
                     # One identical control query per track, never poll for the preload boundary.
                     time.sleep(0.25)
                     state = v5.request()
                     expected = {"streaming": 0, "track": sizes[key], "album": sum(sizes.values())}
-                    check(state["playing"] and not state["loading"] and state["trackId"] == key
-                          and state["sourceMode"] == mode and state["memoryBytes"] == expected[mode], state)
+                    check(
+                        state["playing"]
+                        and not state["loading"]
+                        and state["trackId"] == key
+                        and state["sourceMode"] == mode
+                        and state["memoryBytes"] == expected[mode],
+                        state,
+                    )
                     meta["max_pcm_bytes"] = max(meta.get("max_pcm_bytes", 0), state["memoryBytes"])
                 else:
                     fields = events.readline().split()
                     check(len(fields) == 12 and int(fields[0]) == seq, "missing drain record")
-                    progress = dict(mode=mode, drained=seq, tracks=len(ids),
-                                    elapsed_s=(finish[0] - begin) / v5.NS, shortages=int(fields[8]))
+                    progress = dict(
+                        mode=mode,
+                        drained=seq,
+                        tracks=len(ids),
+                        elapsed_s=(finish[0] - begin) / v5.NS,
+                        shortages=int(fields[8]),
+                    )
                     write_json(out / "progress.json", progress)
                     if seq == 1 or seq % 10 == 0:
                         print("V7 progress", out.name, progress, flush=True)
                     if seconds == 120:
                         check(int(fields[8]) == 0, f"underrun at track {seq}, endurance failed")
-                check(host.poll() is None and finish[0] - begin <= (seq * seconds + 30) * v5.NS,
-                      "Host lost or timed out")
+                check(
+                    host.poll() is None and finish[0] - begin <= (seq * seconds + 30) * v5.NS, "Host lost or timed out"
+                )
 
     for _ in range(100):
         state = v5.request()
@@ -139,20 +170,30 @@ def observe(host, sock, plan, out, files, mode, ids, seconds):
             break
         time.sleep(0.01)
     end, elapsed = time.monotonic_ns(), time.time_ns() - wall
-    check(not state["playing"] and not state["loading"] and not state["paused"]
-          and state["memoryBytes"] == 0 and state["trackId"] == ids[-1]
-          and state["elapsedMs"] == state["durationMs"] == seconds * 1000, state)
+    check(
+        not state["playing"]
+        and not state["loading"]
+        and not state["paused"]
+        and state["memoryBytes"] == 0
+        and state["trackId"] == ids[-1]
+        and state["elapsedMs"] == state["durationMs"] == seconds * 1000,
+        state,
+    )
     check(os.lseek(plan.fileno(), 0, os.SEEK_CUR) == len(ids) * v5.ROW.size, "incomplete plan")
     check(sorted(os.sched_getaffinity(tid)) == allowed, "worker placement changed")
     samples = array.array("Q")
     samples.frombytes((out / "times.bin").read_bytes())
-    metrics = v5.evaluate((out / "events.txt").read_text(), samples, ids, seconds,
-                          begin, end, elapsed, BUFFER)
+    metrics = v5.evaluate((out / "events.txt").read_text(), samples, ids, seconds, begin, end, elapsed, BUFFER)
     _, final, peak = meter.read()
     groups = {phase: summarize([r for r in rows if r["phase"] == phase]) for phase in ("prepare", "play")}
-    meta.update(metrics, **groups, peak_rss_kib=peak, final_rss_kib=final,
-                first_prepare_ns=rows[0]["counts"]["elapsed_ns"],
-                result="FAIL" if metrics["shortages"] else "PASS")
+    meta.update(
+        metrics,
+        **groups,
+        peak_rss_kib=peak,
+        final_rss_kib=final,
+        first_prepare_ns=rows[0]["counts"]["elapsed_ns"],
+        result="FAIL" if metrics["shortages"] else "PASS",
+    )
     return meta
 
 
@@ -162,17 +203,28 @@ def trial(inputs, out, files, mode, ids, seconds):
         probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         probe.bind(("127.0.0.1", 8787))
     parent, child = socket.socketpair(type=socket.SOCK_SEQPACKET)
-    with parent, child, (inputs / "plan").open("rb") as plan, (out / "events.txt").open("xb") as events, \
-            (out / "times.bin").open("xb") as times, (out / "host.log").open("xb") as log:
-        fds = dict(V5_PLAN=plan.fileno(), V5_EVENTS=events.fileno(),
-                   V5_TIMES=times.fileno(), V7_METER=child.fileno())
+    with (
+        parent,
+        child,
+        (inputs / "plan").open("rb") as plan,
+        (out / "events.txt").open("xb") as events,
+        (out / "times.bin").open("xb") as times,
+        (out / "host.log").open("xb") as log,
+    ):
+        fds = dict(V5_PLAN=plan.fileno(), V5_EVENTS=events.fileno(), V5_TIMES=times.fileno(), V7_METER=child.fileno())
         env = {k: v for k, v in os.environ.items() if not k.startswith(("AUDIOOS_", "ALSA_"))}
         env.update({k: str(v) for k, v in fds.items()})
-        env.update(ALSA_PLUGIN_DIR=str(PLUGIN.parent), ALSA_CONFIG_PATH=str(inputs / "alsa.conf"),
-                   AUDIOOS_MODE="standalone", AUDIOOS_DEVICE="hw:V5,0",
-                   AUDIOOS_SOURCE_MODE=mode, AUDIOOS_ALSA_BUFFER_MS=str(BUFFER))
-        with subprocess.Popen([HOST, *files], env=env, pass_fds=tuple(fds.values()),
-                              stdout=log, stderr=subprocess.STDOUT) as host:
+        env.update(
+            ALSA_PLUGIN_DIR=str(PLUGIN.parent),
+            ALSA_CONFIG_PATH=str(inputs / "alsa.conf"),
+            AUDIOOS_MODE="standalone",
+            AUDIOOS_DEVICE="hw:V5,0",
+            AUDIOOS_SOURCE_MODE=mode,
+            AUDIOOS_ALSA_BUFFER_MS=str(BUFFER),
+        )
+        with subprocess.Popen(
+            [HOST, *files], env=env, pass_fds=tuple(fds.values()), stdout=log, stderr=subprocess.STDOUT
+        ) as host:
             child.close()
             try:
                 result = observe(host, parent, plan, out, files, mode, ids, seconds)
@@ -195,24 +247,35 @@ def validate(case, order, trials):
     for r in trials:
         for key in ("allowed", "host_sha256", "plugin_sha256", "machine", "kernel", "buffer_ms"):
             check(r[key] == trials[0][key], f"{key} changed")
-        check(r["buffer_ms"] == BUFFER and r["tracks"] == len(ids)
-              and r["frames"] == sum(v5.fmt(k)[0] * seconds for k in ids)
-              and r["samples"] == (50 * seconds - 1) * len(ids)
-              and min(r["wall_s"], r["monotonic_s"]) >= seconds * len(ids), "incomplete trial")
-        check(r["min_buffer_ns"] > 0
-              and r["shortages"] == r["pcm_mismatches"] == r["unexpected_stops"] == 0, "trial failed")
-        check(r["prepare"]["measurements"] == r["play"]["measurements"] == r["tracks"],
-              "incomplete phase data")
+        check(
+            r["buffer_ms"] == BUFFER
+            and r["tracks"] == len(ids)
+            and r["frames"] == sum(v5.fmt(k)[0] * seconds for k in ids)
+            and r["samples"] == (50 * seconds - 1) * len(ids)
+            and min(r["wall_s"], r["monotonic_s"]) >= seconds * len(ids),
+            "incomplete trial",
+        )
+        check(
+            r["min_buffer_ns"] > 0 and r["shortages"] == r["pcm_mismatches"] == r["unexpected_stops"] == 0,
+            "trial failed",
+        )
+        check(r["prepare"]["measurements"] == r["play"]["measurements"] == r["tracks"], "incomplete phase data")
         if case == "endurance":
-            check(r["tracks"] == 240 and r["frames"] == 2736720000 and r["samples"] == 1439760
-                  and r["rate_changes"] == 239 and min(r["wall_s"], r["monotonic_s"]) >= 28800,
-                  "incomplete endurance evidence")
+            check(
+                r["tracks"] == 240
+                and r["frames"] == 2736720000
+                and r["samples"] == 1439760
+                and r["rate_changes"] == 239
+                and min(r["wall_s"], r["monotonic_s"]) >= 28800,
+                "incomplete endurance evidence",
+            )
 
 
 def execute(case, mode, out, build):
     ids, seconds, order = program(case, mode)
-    summary = dict(case=case, order=order, seconds_per_track=seconds, ids=ids, build=build,
-                   trials=[], result="INCOMPLETE")
+    summary = dict(
+        case=case, order=order, seconds_per_track=seconds, ids=ids, build=build, trials=[], result="INCOMPLETE"
+    )
     write_json(out / "summary.json", summary)
     with tempfile.TemporaryDirectory(dir=out, prefix="wav-") as tmp:
         inputs = Path(tmp) / "inputs"

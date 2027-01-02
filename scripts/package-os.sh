@@ -5,9 +5,14 @@ cd "$(dirname "$0")/.."
 
 features=()
 case "${1:-}" in
-  host|target) role=$1 ;;
-  host-only) role=host; features=(--no-default-features) ;;
-  *) echo "Usage: $0 host|host-only|target [Rust Linux target triple]" >&2; exit 2 ;;
+  host | target) role=$1 ;;
+  host-only)
+    role=host
+    features=(--no-default-features)
+    ;;
+  *)
+    echo "Usage: $0 host|host-only|target [Rust Linux target triple]" >&2; exit 2
+    ;;
 esac
 
 triple=${2:-${CARGO_BUILD_TARGET:-$(rustc -vV | sed -n 's/^host: //p')}}

@@ -1,4 +1,5 @@
 """Short touch interaction check, including a real Target interruption and manual restart."""
+
 import os
 import tempfile
 import time
@@ -83,8 +84,7 @@ def main():
                 browser = pw.chromium.launch(executable_path=os.getenv("V4_CHROMIUM") or None)
                 print(f"Chromium {browser.version} / touch 768x1024")
                 try:
-                    interact(browser.new_page(viewport={"width": 768, "height": 1024}, has_touch=True),
-                             url, down, sink)
+                    interact(browser.new_page(viewport={"width": 768, "height": 1024}, has_touch=True), url, down, sink)
                 finally:
                     browser.close()
     print("V4_CONTROLS_PASS")

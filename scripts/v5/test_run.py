@@ -28,11 +28,18 @@ class Acceptance(unittest.TestCase):
         line = "1 1 44100 16 44100 100 1000000100 59999990 0 0 49 80"
         args = [line, list(range(49)), [1], 1, 0, run.NS + 500, run.NS + 500]
         self.assertEqual(run.evaluate(*args)["frames"], 44100)
-        for i, value in [(0, ""), (0, line + "\n" + line), (0, line.replace("44100 1", "44099 1")),
-                         (0, line.replace("1000000100", "1000000099")), (1, [0] * 48),
-                         (2, [2]), (5, run.NS - 1), (6, run.NS - 1)]:
+        for i, value in [
+            (0, ""),
+            (0, line + "\n" + line),
+            (0, line.replace("44100 1", "44099 1")),
+            (0, line.replace("1000000100", "1000000099")),
+            (1, [0] * 48),
+            (2, [2]),
+            (5, run.NS - 1),
+            (6, run.NS - 1),
+        ]:
             with self.subTest(i=i, value=value), self.assertRaises(RuntimeError):
-                run.evaluate(*args[:i], value, *args[i+1:])
+                run.evaluate(*args[:i], value, *args[i + 1 :])
 
     def test_buffer_capacity_is_measured_not_assumed(self):
         args = [list(range(49)), [1], 1, 0, run.NS, run.NS]

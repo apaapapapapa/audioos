@@ -1,4 +1,5 @@
 """Runs only inside the diskless guest, with a single emulated USB sound card."""
+
 import ctypes
 import os
 import time

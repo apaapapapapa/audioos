@@ -1,4 +1,5 @@
 """Cold boot an isolated arm64 guest. Handle two explicit USB hotplug requests."""
+
 import argparse
 import json
 import socket
@@ -24,23 +25,63 @@ def command(stream, name, **arguments):
 def boot(number, stream, child):
     # Count guest instructions instead of relying on host scheduling for USB timing.
     args = [
-        "qemu-system-aarch64", "-machine", "virt", "-cpu", "cortex-a72",
-        "-accel", "tcg,thread=single", "-icount", "shift=1,sleep=off",
-        "-smp", "1", "-m", "1024", "-nodefaults", "-nic", "none", "-no-reboot",
-        "-display", "none", "-serial", "stdio", "-monitor", "none",
-        "-chardev", f"socket,id=qmp,fd={child.fileno()}", "-mon", "chardev=qmp,mode=control",
-        "-kernel", "Image",
-        "-initrd", "initramfs.cpio.gz", "-append", "console=ttyAMA0 panic=1 quiet",
-        "-object", "rng-random,id=rng,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng",
-        "-audiodev", "none,id=silent", "-device", "qemu-xhci,id=usb",
-        "-device", "usb-audio,id=dac,bus=usb.0,audiodev=silent",
+        "qemu-system-aarch64",
+        "-machine",
+        "virt",
+        "-cpu",
+        "cortex-a72",
+        "-accel",
+        "tcg,thread=single",
+        "-icount",
+        "shift=1,sleep=off",
+        "-smp",
+        "1",
+        "-m",
+        "1024",
+        "-nodefaults",
+        "-nic",
+        "none",
+        "-no-reboot",
+        "-display",
+        "none",
+        "-serial",
+        "stdio",
+        "-monitor",
+        "none",
+        "-chardev",
+        f"socket,id=qmp,fd={child.fileno()}",
+        "-mon",
+        "chardev=qmp,mode=control",
+        "-kernel",
+        "Image",
+        "-initrd",
+        "initramfs.cpio.gz",
+        "-append",
+        "console=ttyAMA0 panic=1 quiet",
+        "-object",
+        "rng-random,id=rng,filename=/dev/urandom",
+        "-device",
+        "virtio-rng-pci,rng=rng",
+        "-audiodev",
+        "none,id=silent",
+        "-device",
+        "qemu-xhci,id=usb",
+        "-device",
+        "usb-audio,id=dac,bus=usb.0,audiodev=silent",
     ]
     started = time.monotonic()
     with (OUT / f"boot-{number}.log").open("w") as log:
         print(" ".join(args), file=log)
-        with subprocess.Popen(args, cwd=OUT, pass_fds=(child.fileno(),),
-                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, text=True, errors="replace") as vm:
+        with subprocess.Popen(
+            args,
+            cwd=OUT,
+            pass_fds=(child.fileno(),),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+        ) as vm:
             child.close()
             timer = threading.Timer(180, vm.kill)
             timer.start()

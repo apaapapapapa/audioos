@@ -1,4 +1,5 @@
 """Outside the audio path. Sample at queue boundaries, not at every PCM block."""
+
 from pathlib import Path
 import time
 
@@ -18,10 +19,10 @@ def interrupts(text, soft=False):
         if not name.isdecimal() and not soft:
             continue
         fields = raw.split()
-        counts = list(map(int, fields[:len(ids)]))
+        counts = list(map(int, fields[: len(ids)]))
         if not name or len(counts) != len(ids) or name in rows:
             raise ValueError("incomplete interrupt row")
-        rows[name] = (fields[len(ids):], dict(zip(ids, counts)))
+        rows[name] = (fields[len(ids) :], dict(zip(ids, counts)))
     if not rows:
         raise ValueError("no interrupt rows")
     return rows
@@ -30,11 +31,12 @@ def interrupts(text, soft=False):
 def scheduler(tid):
     root = Path(f"/proc/{tid}")
     result = {}
-    for filename, keys in [("sched", {"se.nr_migrations": "migrations"}),
-                           ("status", {"voluntary_ctxt_switches": "voluntary",
-                                       "nonvoluntary_ctxt_switches": "involuntary"})]:
+    for filename, keys in [
+        ("sched", {"se.nr_migrations": "migrations"}),
+        ("status", {"voluntary_ctxt_switches": "voluntary", "nonvoluntary_ctxt_switches": "involuntary"}),
+    ]:
         try:
-            for line in (root/filename).read_text().splitlines():
+            for line in (root / filename).read_text().splitlines():
                 key, _, value = line.partition(":")
                 if key.strip() in keys:
                     result[keys[key.strip()]] = int(value)
@@ -47,7 +49,7 @@ def snapshot(tid):
     sample = {"worker": scheduler(tid), "ns": time.monotonic_ns()}
     for name in ("interrupts", "softirqs"):
         try:
-            sample[name] = interrupts((Path("/proc")/name).read_text(), name == "softirqs")
+            sample[name] = interrupts((Path("/proc") / name).read_text(), name == "softirqs")
         except (ValueError, OSError) as exc:
             sample[name] = str(exc)
     return sample
@@ -67,19 +69,19 @@ def cpu_delta(before, after):
         for cpu, initial in counts.items():
             if end[cpu] < initial:
                 raise ValueError("regressing counter")
-            totals[str(cpu)] = totals.get(str(cpu), 0) + end[cpu]-initial
+            totals[str(cpu)] = totals.get(str(cpu), 0) + end[cpu] - initial
     return totals
 
 
 def delta(before, after):
     missing = {}
-    result = dict(elapsed_ns=after["ns"]-before["ns"], unavailable=missing)
+    result = dict(elapsed_ns=after["ns"] - before["ns"], unavailable=missing)
     for name in ("migrations", "voluntary", "involuntary"):
         a, b = before["worker"].get(name), after["worker"].get(name)
         if a is None or b is None or b < a:
             missing[name] = "missing or regressing worker counter"
         else:
-            result[name] = b-a
+            result[name] = b - a
     for name in ("interrupts", "softirqs"):
         try:
             result[name] = cpu_delta(before[name], after[name])

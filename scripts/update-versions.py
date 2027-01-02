@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Show or apply updates for the hash-checked versions in scripts/versions.env."""
+
 import argparse
 import hashlib
 import http.client
@@ -87,6 +88,7 @@ def parse_packages(text):
 
 def update_debs(lock, index):
     """Resolve every locked package name again, following the kernel metapackage."""
+
     def only(name):
         check(len(index.get(name, [])) == 1, f"Debian の索引に {name} が 1 件だけ必要です")
         return index[name][0]
@@ -97,31 +99,44 @@ def update_debs(lock, index):
         if name.startswith("linux-image-"):
             name = re.findall(r"linux-image-[^ ,]+", only("linux-image-arm64")["Depends"])[0]
         package = only(name)
-        check(re.fullmatch(DEB_PATH, package["Filename"]) and re.fullmatch(SHA256, package["SHA256"]),
-              f"{name} の索引が不正です")
+        check(
+            re.fullmatch(DEB_PATH, package["Filename"]) and re.fullmatch(SHA256, package["SHA256"]),
+            f"{name} の索引が不正です",
+        )
         lines.append(f"{package['SHA256']}  {package['Filename']}\n")
     return "".join(lines)
 
 
 def verify_release(signed, keyring):
     """Return the signed part of InRelease. Older keyrings may know only one of its signers."""
-    check(keyring.is_file(), "署名の確認に debian-archive-keyring が必要です: "
-                             "sudo apt-get install debian-archive-keyring gpgv")
+    check(
+        keyring.is_file(),
+        "署名の確認に debian-archive-keyring が必要です: sudo apt-get install debian-archive-keyring gpgv",
+    )
     with tempfile.TemporaryDirectory() as tmp:
         source, output = Path(tmp) / "InRelease", Path(tmp) / "Release"
         source.write_bytes(signed)
-        result = subprocess.run(["gpgv", "--status-fd", "1", "--keyring", str(keyring), "--output", str(output),
-                                 str(source)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False)
-        check("[GNUPG:] VALIDSIG " in result.stdout and "[GNUPG:] BADSIG " not in result.stdout,
-              "Debian の署名を確認できません")
+        result = subprocess.run(
+            ["gpgv", "--status-fd", "1", "--keyring", str(keyring), "--output", str(output), str(source)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            check=False,
+        )
+        check(
+            "[GNUPG:] VALIDSIG " in result.stdout and "[GNUPG:] BADSIG " not in result.stdout,
+            "Debian の署名を確認できません",
+        )
         return output.read_text()
 
 
 def buildroot(env):
     version = latest_buildroot(fetch(f"{BUILDROOT}/download.html")[0].decode())
     signed = fetch(f"{BUILDROOT}/downloads/buildroot-{version}.tar.xz.sign")[0].decode()
-    digest = check(re.search(rf"(?m)^SHA256: ({SHA256})  buildroot-{re.escape(version)}\.tar\.xz$", signed),
-                   f"Buildroot {version} のハッシュが見つかりません")
+    digest = check(
+        re.search(rf"(?m)^SHA256: ({SHA256})  buildroot-{re.escape(version)}\.tar\.xz$", signed),
+        f"Buildroot {version} のハッシュが見つかりません",
+    )
     return f"{env['BUILDROOT_VERSION']} → {version}", dict(BUILDROOT_VERSION=version, BUILDROOT_SHA256=digest[1]), None
 
 
@@ -136,21 +151,27 @@ def debian(env):
     now = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     # The server redirects to the newest archive that exists. Keep that exact time.
     final = fetch(f"{SNAPSHOT}/{now}/")[1]
-    time = check(re.fullmatch(rf"{re.escape(SNAPSHOT)}/({FORMATS['DEBIAN_SNAPSHOT']})/", final),
-                 "Debian snapshot の日時を特定できません")
+    time = check(
+        re.fullmatch(rf"{re.escape(SNAPSHOT)}/({FORMATS['DEBIAN_SNAPSHOT']})/", final),
+        "Debian snapshot の日時を特定できません",
+    )
     check(time[1] != now, "Debian snapshot の日時を特定できません")
     base = f"{SNAPSHOT}/{time[1]}/{SUITE}"
     signed = fetch(f"{base}/InRelease")[0]
     release = verify_release(signed, KEYRING)
     path = "main/binary-arm64/Packages.xz"
-    digest = check(re.search(rf"(?m)^ ({SHA256}) +\d+ {re.escape(path)}$", release),
-                   "Debian の索引のハッシュが見つかりません")
+    digest = check(
+        re.search(rf"(?m)^ ({SHA256}) +\d+ {re.escape(path)}$", release), "Debian の索引のハッシュが見つかりません"
+    )
     packed = fetch(f"{base}/{path}")[0]
     check(hashlib.sha256(packed).hexdigest() == digest[1], "Debian の索引のハッシュが一致しません")
     old = DEBS.read_text()
     new = update_debs(old, parse_packages(lzma.decompress(packed).decode()))
-    changed = [(a.rsplit("/", 1)[1], b.rsplit("/", 1)[1])
-               for a, b in zip(old.splitlines(), new.splitlines(), strict=True) if a != b]
+    changed = [
+        (a.rsplit("/", 1)[1], b.rsplit("/", 1)[1])
+        for a, b in zip(old.splitlines(), new.splitlines(), strict=True)
+        if a != b
+    ]
     if not changed:
         return f"{len(old.splitlines())} パッケージ", {}, None
     detail = "".join(f"\n    {a} → {b}" for a, b in changed)

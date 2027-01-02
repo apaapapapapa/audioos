@@ -12,6 +12,7 @@ import platform
 import re
 import signal
 import sys
+import tempfile
 import time
 
 PROC = Path("/proc")
@@ -180,12 +181,7 @@ def measure(record, seconds, stop, apply):
     target = str(record["target"])
     requested, effective = (target, target) if apply else (record["requested"], record["effective"])
     require(not stop(), "stopped before measurement")
-    if apply:
-        require(controller(record["card"]).name == record["device"]["bdf"], "card changed")
-        require(not balance_running(), "irqbalance is active")
-        require(masks(irq) == (record["requested"], record["effective"]), "affinity changed")
-        write_mask(irq, target)
-        verify(irq, target, target)
+    require(masks(irq) == (requested, effective), "unexpected initial affinity")
     start = counts(irq)
     begin = time.monotonic()
     emit(measuring=seconds, irq=irq, requested=requested, effective=effective)
@@ -200,25 +196,42 @@ def measure(record, seconds, stop, apply):
     require(end.keys() == start.keys() and all(end[k] >= v for k, v in start.items()),
             "CPU list changed or IRQ counter regressed")
     diff = {k:end[k]-v for k, v in start.items()}
+    routed = cpus(effective)
+    outside = sum(n for cpu, n in diff.items() if int(cpu[3:]) not in routed)
     emit(elapsed_s=time.monotonic()-begin, interrupted=stop(), irq_delta=diff,
-         active=sum(diff.values()) > 0)
+         active=sum(diff.values()) > 0, outside_effective=outside)
     if stop():
         raise InterruptedError("measurement interrupted")
+    require(not outside, "IRQ deliveries outside the effective CPU set")
 
 
 def hold(record, seconds, stop):
     # Exclusive, durable journal before the first kernel write. Never accept
     # user-selected backup paths or execute commands with elevated privileges.
     require(not record["irqbalance"], "irqbalance is active; no changes made")
-    with STATE.open("x") as journal:
-        os.fchmod(journal.fileno(), 0o600)
+    # Publish only a complete journal, without replacing another session.
+    with tempfile.NamedTemporaryFile(mode="w", dir=STATE.parent) as journal:
         json.dump(record, journal)
         journal.flush()
         os.fsync(journal.fileno())
+        os.link(journal.name, STATE)
+    attempted = False
     try:
+        require(not balance_running(), "irqbalance is active")
+        require(controller(record["card"]).name == record["device"]["bdf"], "card changed")
+        irq = check_device(record)
+        require(masks(irq) == (record["requested"], record["effective"]), "affinity changed")
+        require(not stop(), "stopped before IRQ change")
+        target = str(record["target"])
+        attempted = True
+        write_mask(irq, target)
+        verify(irq, target, target)
         measure(record, seconds, stop, True)
     finally:
-        emit(**restore())
+        if attempted:
+            emit(**restore())
+        else:
+            STATE.unlink()
 
 
 def main():

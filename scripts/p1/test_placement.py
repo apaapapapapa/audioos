@@ -101,7 +101,7 @@ class IrqTests(unittest.TestCase):
         for interrupt in (False, True):
             with patch.object(irq, "write_mask", side_effect=self.emulate) as write:
                 if interrupt:
-                    stop = iter([False, True, True, True])
+                    stop = iter([False, False, True, True, True])
                     with self.assertRaises(InterruptedError):
                         irq.hold(self.record, 60, lambda: next(stop))
                 else:
@@ -109,6 +109,30 @@ class IrqTests(unittest.TestCase):
                 self.assertEqual([c.args[1] for c in write.call_args_list], ["1", "0-3"])
             self.assertFalse(irq.STATE.exists())
             self.assertEqual(irq.masks(42), ("0-3", "2"))
+
+    def test_only_count_deliveries_on_effective_cpu(self):
+        counts = [{"CPU1": 3, "CPU2": 2}, {"CPU1": 5, "CPU2": 3}]
+        with patch.object(irq, "write_mask", side_effect=self.emulate), \
+                patch.object(irq, "counts", side_effect=counts), \
+                self.assertRaisesRegex(RuntimeError, "outside the effective"):
+            irq.hold(self.record, 0, lambda: False)
+        self.assertEqual(irq.masks(42), ("0-3", "2"))
+
+    def test_changed_before_first_write(self):
+        self.req.write_text("1")
+        self.eff.write_text("1")
+        with patch.object(irq, "write_mask") as write, self.assertRaisesRegex(RuntimeError, "changed"):
+            irq.hold(self.record, 0, lambda: False)
+        write.assert_not_called()
+        self.assertFalse(irq.STATE.exists())
+
+    def test_recovery_after_kill(self):
+        irq.STATE.write_text(json.dumps(self.record))
+        self.emulate(42, "1")
+        with patch.object(irq, "write_mask", side_effect=self.emulate):
+            self.assertEqual(irq.restore()["restored"], "0-3")
+        self.assertEqual(irq.masks(42), ("0-3", "2"))
+        self.assertFalse(irq.STATE.exists())
 
     def test_failed_readback_rolls_back(self):
         with patch.object(irq.time, "sleep"), self.assertRaisesRegex(RuntimeError, "readback"):

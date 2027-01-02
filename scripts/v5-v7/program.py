@@ -96,8 +96,14 @@ def specs(key):
 def rows(d):
     if not (d/"events.txt").exists():
         return []
-    lines = (d/"events.txt").read_text().splitlines(keepends=True)
-    return [list(map(int, line.split())) for line in lines if line.endswith("\n") and len(line.split()) == 12]
+    # A partial/corrupt event must not prevent progress, recovery or the next
+    # trial. check_evidence also requires exactly one raw line per planned track.
+    records = []
+    for line in (d/"events.txt").read_bytes().splitlines(keepends=True):
+        fields = line.split()
+        if line.endswith(b"\n") and len(fields) == 12 and all(f.isdigit() and len(f) <= 20 for f in fields):
+            records.append(list(map(int, fields)))
+    return records
 
 
 def check_evidence(key, data, builds):

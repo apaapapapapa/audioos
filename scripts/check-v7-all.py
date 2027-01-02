@@ -27,6 +27,18 @@ class Endurance(unittest.TestCase):
             args = start.invocation(name, Path("kit"), Path("data"))
             self.assertEqual(args[-5:], ["endurance", "--out", "data", "--mode", mode])
 
+    def test_bad_event_is_archived_but_not_counted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)/"results"
+            case = root/"01-v7-album"
+            folder = case/"data"/"1-album"
+            folder.mkdir(parents=True)
+            corrupted = b"1 1 44100 16 5292000 1 2 3 0 0 5999 \xff\n"
+            (folder/"events.txt").write_bytes(corrupted)
+            self.assertEqual(start.progress(case, "v7-album"), "0/240 曲完了")
+            with zipfile.ZipFile(start.archive(root)) as z:
+                self.assertEqual(z.read("01-v7-album/data/1-album/events.txt"), corrupted)
+
     def test_session(self):
         ok = ("PASS", "")
         for outcomes, status, code in [
@@ -54,6 +66,8 @@ class Endurance(unittest.TestCase):
                     self.assertEqual(session["status"], status)
                     self.assertEqual([s["case"] for s in session["stages"]], called)
                     self.assertEqual(session["plan"], ORDER)
+                    self.assertEqual([s["status"] for s in session["stages"]],
+                                     [r[0] if isinstance(r, tuple) else status for r in outcomes])
                     self.assertNotIn("RUNNING", z.read("report.md").decode())
                     self.assertEqual(len(set(s["folder"] for s in session["stages"])), len(called))
 

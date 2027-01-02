@@ -35,7 +35,7 @@ BUFFER = 80
 def program(case, mode=None):
     if case == "endurance":
         check(mode is None or mode in MODES, "invalid source")
-        return *v5.program("endurance"), [(mode,) if mode else MODES]
+        return *v5.program("endurance"), [(mode,) if mode else ("album", "track", "streaming")]
     check(mode is None, "--mode only applies to endurance")
     if case == "smoke":
         return *v5.program("smoke"), [MODES]

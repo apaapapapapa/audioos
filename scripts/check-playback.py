@@ -285,18 +285,17 @@ def blocked_sink(captures, rate):
         capture.unlink()
 
 
-def interrupt_output(pipe, replacement=None):
+def interrupt_output(pipe, command):
     control = http.client.HTTPConnection("127.0.0.1", 8787, timeout=5)
     try:
-        if replacement:
-            control.request("PUT", "/api/queue", json.dumps(replacement), {"Content-Type": "application/json"})
-        else:
-            control.request("POST", "/api/command", '"stop"', {"Content-Type": "application/json"})
+        replace = isinstance(command, dict)
+        control.request("PUT" if replace else "POST", "/api/queue" if replace else "/api/command",
+                        json.dumps(command), {"Content-Type": "application/json"})
         # Release backpressure until the previous output closes.
-        assert read_pipe(pipe, pace=True)
+        pcm = read_pipe(pipe, pace=True)
         response = control.getresponse()
-        assert response.status == (202 if replacement else 200), response.status
-        return json.load(response)
+        assert pcm and response.status == (202 if replace else 200), response.status
+        return json.load(response), pcm
     finally:
         control.close()
 
@@ -313,6 +312,7 @@ def check_swaps(root, host, output, captures, evidence):
         assert state["playing"] and state["trackId"] == queue["tracks"][0]["id"], state
         assert state["memoryBytes"] == size and state["memoryLimitBytes"] == 2**20, state
 
+    samples = []
     with service(host, *paths, **output, AUDIOOS_SOURCE_MODE="album",
                  AUDIOOS_GAPLESS="1", AUDIOOS_MEMORY_MIB="1") as proc:
         base = Path(f"/proc/{proc.pid}")
@@ -322,10 +322,10 @@ def check_swaps(root, host, output, captures, evidence):
             with blocked_sink(captures, rate_a) as first, blocked_sink(captures, rate_b) as second:
                 api("queue", "PUT", a, 202)
                 playing(first, a, size_a)
-                loaded = interrupt_output(first, b)
+                loaded, _ = interrupt_output(first, b)
                 assert loaded["loading"] and loaded["memoryBytes"] == 0, loaded
                 playing(second, b, size_b)
-                stop = interrupt_output(second)
+                stop, _ = interrupt_output(second, "stop")
                 assert not any(stop[k] for k in ("loading", "playing", "paused", "failed", "memoryBytes")), stop
             # The HTTP connection may still be closing when the reply arrives.
             deadline = time.monotonic() + 1
@@ -336,19 +336,14 @@ def check_swaps(root, host, output, captures, evidence):
             record = dict(cycle=cycle, from_id=a["tracks"][0]["id"], to_id=b["tracks"][0]["id"],
                           loaded_bytes=size_b, released_memory_bytes=stop["memoryBytes"], rss_kib=rss, fds=fds)
             print(json.dumps(record), file=evidence, flush=True)
+            samples.append(rss)
             assert fds == baseline, record
             albums.reverse()
         # An oversized replacement must leave both the previous queue and its RAM intact.
         with blocked_sink(captures, 48000) as pipe:
             api("queue", "PUT", album(1, 2), 202)
             playing(pipe, album(1, 2), 2**20)
-            control = http.client.HTTPConnection("127.0.0.1", 8787, timeout=5)
-            try:
-                control.request("POST", "/api/command", '"pause"', {"Content-Type": "application/json"})
-                first = read_pipe(pipe, pace=True)
-                paused = json.load(control.getresponse())
-            finally:
-                control.close()
+            paused, first = interrupt_output(pipe, "pause")
             assert paused["paused"] and paused["memoryBytes"] == 2**20, paused
             api("queue", "PUT", album(3, 4, 1), 413)
             assert api("status") == paused
@@ -358,7 +353,9 @@ def check_swaps(root, host, output, captures, evidence):
         paths[-1].unlink()
         api("queue", "PUT", album(3, 4), 202)
         assert wait_idle()["failed"] and not any(captures.iterdir())
-    print(f"P0: 100 live album swaps and releases, stable descriptor count {baseline}, RSS in {evidence.name}")
+    print(f"P0: 100 live album swaps and releases, stable descriptor count {baseline}, "
+          f"RSS KiB first/min/max/last {samples[0]}/{min(samples)}/{max(samples)}/{samples[-1]}")
+
 
 
 def check_gapless(root, plugins, host, host_only, target, evidence):
@@ -426,18 +423,19 @@ def check_gapless(root, plugins, host, host_only, target, evidence):
         with service(host_only, pieces[1], whole, **remote, **options):
             api("queue", "PUT", album(1, 2), 202)
             conn, _ = server.accept()
-            with conn:
+            with conn, conn.makefile("rb", buffering=8) as reader:
+                # A length and its payload can arrive in different TCP packets.
                 conn.settimeout(5)
-                assert conn.recv(10, socket.MSG_WAITALL) == struct.pack("!4sIH", b"AOS1", 48000, 16)
+                assert reader.read(10) == struct.pack("!4sIH", b"AOS1", 48000, 16)
                 conn.sendall(b"\1")
-                assert conn.recv(6, socket.MSG_WAITALL) == b"\0\1" + signal[4800*4:4801*4]
+                assert reader.read(6) == b"\0\1" + signal[4800*4:4801*4]
                 state = api("status")
                 assert state["playing"] and state["trackId"] == 1 and state["elapsedMs"] == 0, state
                 assert not select.select([conn], [], [], 0.03)[0]
                 conn.sendall(b"\0")
                 failed = wait_idle()
                 assert failed["failed"] and failed["trackId"] == 1, failed
-                assert not conn.recv(1)
+                assert not reader.read(1)
 
 
 def expect_failure(label, captures):

@@ -34,7 +34,7 @@ types() {
 mapfile -t shell < <(files '*.sh' scripts/v2/init)
 mapfile -t sources < <(files '*.c')
 if ((fix)); then
-  ruff check --fix --exit-zero --quiet
+  ruff check --fix-only --quiet
   ruff format --quiet
   shfmt -w "${shell[@]}"
   clang-format -i "${sources[@]}"

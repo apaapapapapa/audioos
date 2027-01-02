@@ -16,7 +16,7 @@ RATIO = 0.90
 
 
 class Counters:
-    def __init__(self, tid, raw_event):
+    def __init__(self, tid, raw_event, task_clock=False):
         lib = Path(__file__).resolve().parents[2]/"target/p1/counters.so"
         open_event = ctypes.CDLL(str(lib), use_errno=True).open_counter
         open_event.argtypes = (ctypes.c_int, ctypes.c_uint, ctypes.c_uint64)
@@ -27,6 +27,9 @@ class Counters:
             # Keep this group small on machines with few programmable counters.
             events = {"raw": (4, raw_event), "cycles": (0, 0), "instructions": (0, 1)}
         self.primary = "raw" if raw_event is not None else "cache-misses"
+        if task_clock:
+            self.primary = "task-clock"
+            events = {"task-clock": (1, 1)}
         self.info = dict(events=events, user_only=True, min_running=RATIO, unavailable={},
                          primary=self.primary)
         try:

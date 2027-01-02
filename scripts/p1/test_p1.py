@@ -86,11 +86,13 @@ def verify(path):
             assert len(z.read(prefix+"phases.jsonl").splitlines()) == 2*r["tracks"]
             if r["arm"] == "pure":
                 assert json.loads(z.read(prefix+"pure.json"))["frames"] == r["frames"]
-            if run["pmu_requested"]:
+            if run["pmu_requested"] or run.get("task_clock"):
                 assert len(json.loads(z.read(prefix+"windows.json"))) == len(r["windows"])
             print(f"P1 {r['arm']} frames={r['frames']} min_ns={r['min_buffer_ns']} "
                   f"worker writes={r['play']['worker_syscw']} host writes={r['play']['syscw']} "
                   f"storage={r['play']['write_bytes']} residual={r['attribution']['extra_host_bytes']}")
+        if "comparison" in run:
+            assert run["comparison"] == differences(run["case"], run["trials"])
         if run["case"] == "io":
             assert run["io_explained"]
             assert run["trials"][-1]["play"]["write_bytes"] == 0

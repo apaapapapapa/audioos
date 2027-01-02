@@ -2,6 +2,7 @@
 """P1 paired playback comparisons and isolation of V7 evidence writes."""
 import argparse
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 import platform
 from statistics import median
@@ -66,7 +67,7 @@ def report(out, summary):
     lines = ["# AudioOS P1　" + summary["case"], "", "実行状態　" + summary["status"], "",
              "仮想 ALSA・80 ms。PCM と測定記録の確認。音質や実機での優劣は判定しない。", "",
              "| 条件 | フレーム | 枯渇 | 最小残量 ms | p99.9 µs | Host 書込回数 | 再生スレッド書込回数 | "
-             "ストレージ計上 B | PMU / 100 万フレーム |",
+             "ストレージ計上 B | カウンター / 100 万フレーム |",
              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for r in rows:
         metric = r.get("pmu", {}).get("median_per_million")
@@ -81,6 +82,9 @@ def report(out, summary):
         a = r["attribution"]
         lines.append(f"| {r['arm']} | {a['timing_bytes']} | {a['event_bytes']} | {a['status_bytes']} | "
                      f"{a['extra_host_bytes']} |")
+    if summary["pmu_requested"] or summary["task_clock"]:
+        name = rows[0]["pmu"]["event"] if rows else "未測定"
+        lines += ["", f"対象イベント　{name}。task-clock はソフトウェア時計の動作確認専用。"]
     if "io_explained" in summary:
         lines += ["", "各曲の書込回数とバイト数の差分　" + ("すべて 0" if summary["io_explained"] else "要調査")]
     if "comparison" in summary:
@@ -95,12 +99,15 @@ def report(out, summary):
     (out/"report.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
 
 
-def execute(args, out, host, plugin):
+def execute(args, out, host, plugin, build):
     plan = trials(args.case, args.smoke, args.reverse)
     meta = dict(case=args.case, smoke=args.smoke, plan=plan, trials=[], status="RUNNING",
+                identity=build, requested_cpu=args.worker_cpu, raw_event=args.raw_event,
+                runner_sha256={p.name:v7.digest(p) for p in sorted((ROOT/"scripts/p1").glob("*.py"))},
                 start_utc=datetime.now(timezone.utc).isoformat(), kernel=platform.release(),
                 machine=platform.machine(), hardware=hardware(), build="kit" if args.kit else "source",
-                pmu_requested=args.case in (*PAIRS, "probe") and not args.no_pmu and not args.smoke)
+                pmu_requested=args.case in (*PAIRS, "probe") and not args.no_pmu and not args.smoke
+                and not args.task_clock, task_clock=args.task_clock)
     write_json(out/"summary.json", meta)
     try:
         for n, arm in enumerate(plan, 1):
@@ -139,6 +146,7 @@ def main():
     parser.add_argument("--single", action="store_true", help="io: 44.1 kHz only")
     parser.add_argument("--quick", action="store_true", help="exercise one pair at 4 s/arm without PMU")
     parser.add_argument("--reverse", action="store_true", help="swap A/B order within each pair")
+    parser.add_argument("--task-clock", action="store_true", help="probe the software clock only, no cache measurement")
     parser.add_argument("--no-pmu", action="store_true", help="only verify virtual PCM and resource use")
     parser.add_argument("--raw-event", type=lambda s: int(s, 0), help="model-specific Linux PERF_TYPE_RAW config")
     parser.add_argument("--worker-cpu", type=int, help="pin only the child playback thread")
@@ -149,6 +157,8 @@ def main():
         parser.error("--kit, --seconds and --single apply to io")
     if args.case not in PAIRS and (args.quick or args.reverse):
         parser.error("--quick and --reverse apply to paired experiments")
+    if args.task_clock and (args.case != "probe" or args.raw_event is not None):
+        parser.error("--task-clock is a separate software-only probe")
     if args.case == "probe" and args.no_pmu:
         parser.error("probe requires PMU counters")
     if args.raw_event is not None and (args.no_pmu or args.smoke or args.case not in (*PAIRS, "probe")
@@ -162,12 +172,18 @@ def main():
         if args.kit:
             sys.path.insert(0, str(ROOT/"scripts/v5-v7"))
             import support
-            support.unpack(Path(tmp), platform.machine())
+            build = support.unpack(Path(tmp), platform.machine())["7"]
             host = support.hostpath(Path(tmp)/"v7", 7)
             plugin = support.pluginpath(Path(tmp)/"v7", 7)
-        check(host.is_file() and plugin.is_file(), "build the Host first: bash scripts/p1/build.sh")
+        else:
+            manifest = ROOT/"target/p1/build.json"
+            check(manifest.is_file(), "build the Host first: bash scripts/p1/build.sh")
+            build = json.loads(manifest.read_text())
+            for path in (host, plugin, ROOT/"target/p1/counters.so"):
+                check(v7.digest(path) == build["sha256"].get(str(path.relative_to(ROOT))),
+                      "P1 binary changed, run bash scripts/p1/build.sh again")
         out.mkdir(parents=True)
-        execute(args, out, host, plugin)
+        execute(args, out, host, plugin, build)
 
 
 if __name__ == "__main__":

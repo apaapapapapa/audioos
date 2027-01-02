@@ -105,8 +105,9 @@ def run_trial(out, host, plugin, arm, args):
         samples = []
         if windows and not args.no_pmu:
             from counters import Counters
-            counters = use(Counters(tid, args.raw_event))
+            counters = use(Counters(tid, args.raw_event, args.task_clock))
             meta["counters"] = counters.info
+            write_json(out/"counters.json", counters.info)
         rows = []
         begin = meter.stamp()
         wall = time.time_ns()

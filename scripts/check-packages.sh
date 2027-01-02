@@ -67,7 +67,8 @@ bash scripts/p1/build.sh
 python3 -B scripts/p1/test_p1.py
 python3 -B scripts/p1/bench.py io --out "$work/io"
 python3 -B scripts/p1/bench.py smoke --out "$work/smoke"
-python3 -B scripts/p1/test_p1.py "$work/io.zip" "$work/smoke.zip"
+python3 -B scripts/p1/bench.py pure --quick --out "$work/pair"
+python3 -B scripts/p1/test_p1.py "$work/io.zip" "$work/smoke.zip" "$work/pair.zip"
 
 env -u AUDIOOS_DEVICE -u AUDIOOS_LISTEN "$work/target/usr/bin/audioos-target" > "$work/receiver.log" &
 receiver_pid=$!

@@ -245,6 +245,13 @@
   font-size: 14px;
   border-radius: 9px;
 }
+.sourceOptions + .sourceOptions {
+  margin-top: 10px;
+}
+.sourceOptions > button {
+  min-width: 88px;
+  background: #222525;
+}
 .sourceOptions button[aria-pressed="true"] {
   background: #ebc4881f;
   color: var(--accent);

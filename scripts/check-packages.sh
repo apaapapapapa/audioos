@@ -53,8 +53,11 @@ if grep -q libasound <<< "$deps"; then
   echo "Host-only build must not depend on ALSA" >&2
   exit 1
 fi
+cc -std=c11 -O2 -Wall -Wextra -Werror -fPIC -DPIC -DAUDIOOS_TEST_GAPLESS -shared \
+  scripts/v5/clock.c $(pkg-config --cflags --libs alsa) -o "$work/libasound_module_pcm_audioosv5.so"
 python3 scripts/check-playback.py "$work/host/usr/bin/audioos-host" \
-  "$work/target/usr/bin/audioos-target" "$work/host-only/usr/bin/audioos-host"
+  "$work/target/usr/bin/audioos-target" "$work/host-only/usr/bin/audioos-host" "$work"
+python3 -B scripts/check-v7-all.py
 
 env -u AUDIOOS_DEVICE -u AUDIOOS_LISTEN "$work/target/usr/bin/audioos-target" > "$work/receiver.log" &
 receiver_pid=$!

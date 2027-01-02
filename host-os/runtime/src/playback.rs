@@ -315,6 +315,36 @@ impl Worker {
         Ok(())
     }
 
+    // Only join preloaded tracks on natural advance. A paused or replaced
+    // queue still closes the sink, as does any format change.
+    fn join_next(&mut self) -> io::Result<bool> {
+        if !self.settings.gapless || self.settings.mode != SourceMode::Album {
+            return Ok(false);
+        }
+        let Some(&id) = self.queue.get(self.index + 1) else {
+            return Ok(false);
+        };
+        let wave = self.library[id].wave;
+        let stream = self.stream.as_mut().unwrap();
+        if stream.format.rate != wave.rate || stream.format.bits != wave.bits {
+            return Ok(false);
+        }
+        let data = self
+            .cache
+            .get(id)
+            .ok_or_else(|| io::Error::other("missing preloaded track"))?;
+        // Never publish the next ID until the Target has accepted the last
+        // block of the current track. Keep the device queue playing.
+        stream.output.confirm_pending()?;
+        stream.update_position();
+        stream.input = Input::Memory(data);
+        stream.submitted = 0;
+        stream.position_ms = Arc::new(AtomicU64::new(0));
+        self.index += 1;
+        self.frame = 0;
+        Ok(true)
+    }
+
     // Publish at preload completion and track boundaries. Device backpressure controls playback speed.
     fn pump(&mut self) -> io::Result<bool> {
         if self.cache.loading() {
@@ -345,6 +375,9 @@ impl Worker {
         self.frame = stream.update_position();
         if stream.submitted < total {
             return Ok(false);
+        }
+        if self.join_next()? {
+            return Ok(true);
         }
         self.finish_stream()?;
         if self.index + 1 < self.queue.len() {
@@ -419,6 +452,7 @@ mod tests {
             settings: Settings {
                 mode: SourceMode::Track,
                 limit: bytes as usize,
+                gapless: false,
             },
             cache: Cache::default(),
             paused: false,
@@ -429,7 +463,6 @@ mod tests {
             Err(Rejected::Busy)
         ));
         assert!(!worker.pump().unwrap());
-        std::fs::remove_file(path).unwrap();
         assert!(worker.cache.loading() && worker.stream.is_none());
         assert_eq!(worker.cache.bytes, 256 * 1024);
         worker.apply(Action::Control(Command::Stop)).unwrap();
@@ -437,5 +470,23 @@ mod tests {
         assert!(!stopped.loading && !stopped.playing && !stopped.failed);
         assert_eq!(stopped.memory_bytes, 0);
         assert!(worker.cache.get(0).is_none());
+
+        // Cancel after the first track has been cached and a second read is in flight.
+        let second = Recording::load((1, path.clone())).unwrap();
+        let first = Recording::load((0, path.clone())).unwrap();
+        worker.library = Arc::from([first, second]);
+        worker.settings.mode = SourceMode::Album;
+        worker.settings.limit *= 2;
+        worker.apply(Action::Replace(vec![0, 1], 0)).unwrap();
+        for _ in 0..3 {
+            assert!(!worker.pump().unwrap());
+        }
+        std::fs::remove_file(path).unwrap();
+        let ready = Arc::downgrade(&worker.cache.get(0).unwrap());
+        assert_eq!(worker.cache.bytes, 768 * 1024);
+        assert!(worker.cache.loading() && worker.stream.is_none());
+        worker.apply(Action::Control(Command::Stop)).unwrap();
+        assert_eq!(worker.publish(None).memory_bytes, 0);
+        assert!(ready.upgrade().is_none() && !worker.cache.loading());
     }
 }

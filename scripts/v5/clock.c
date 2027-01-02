@@ -55,11 +55,20 @@ static snd_pcm_sframes_t transfer(snd_pcm_ioplug_t *io,
     struct sink *s = io->private_data;
     uint64_t entry = now();
     unsigned width = s->bits / 4;
+    // The separate boundary test sends partial blocks after the initial
+    // prefill. Keep all V5–V7 builds on the exact 20 ms transfer contract.
+    unsigned block = s->rate / BLOCK_HZ;
+#ifdef AUDIOOS_TEST_GAPLESS
+    int valid = count > 0 && count <= block && (s->start || count == block);
+#else
+    int valid = count == block;
+#endif
     if (io->rate != s->rate || io->channels != 2 ||
         io->format != (s->bits == 16 ? SND_PCM_FORMAT_S16_LE : SND_PCM_FORMAT_S24_3LE) ||
         io->period_size != s->rate / 100 ||
         (io->buffer_size != 8 * io->period_size && io->buffer_size != 50 * io->period_size) ||
-        count != s->rate / BLOCK_HZ || s->submitted + count > (uint64_t)s->rate * s->seconds ||
+        !valid || s->samples >= MAX_SECONDS * BLOCK_HZ ||
+        s->submitted + count > (uint64_t)s->rate * s->seconds ||
         areas[0].first != 0 || areas[1].first != s->bits || areas[0].addr != areas[1].addr ||
         areas[0].step != width * 8 || areas[1].step != width * 8) {
         fprintf(stderr, "V5 unexpected ALSA format, period, block or length at track %u\n", s->seq);

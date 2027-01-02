@@ -26,6 +26,7 @@ CASES = {
     "v7-streaming": (28800, "V7 逐次・8時間判定")
 }
 PLANS = {
+    "v7-all": ["v7-album", "v7-track", "v7-streaming"],
     "day": ["smoke", "switch", "v5", "v6", "pilot", "track-80", "album-80"],
     "quick": ["smoke", "switch", "v6", "pilot"],
     "boot": ["smoke", "smoke7"],

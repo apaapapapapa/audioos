@@ -98,7 +98,8 @@ sudo apt install python3 libasound2t64</code></pre>
 <tr><td>track-80 / album-80<br>track-500 / album-500</td><td>各8分</td><td>指定した1方式・1条件だけを測定。自動再試験なし。</td></tr>
 <tr><td>control</td><td>2分</td><td>Hostを使わずCから仮想ALSAに48 kHz / 16 bitを出力。80 ms固定。このコースだけCコンパイラのccが必要。</td></tr>
 <tr><td>compare / buffers</td><td>4時間30分 / 3時間</td><td>V7の3方式×3組またはV5の80 / 500 ms×3組。どちらも1試行30分。</td></tr>
-<tr><td>v7-track / v7-album / v7-streaming</td><td>各8時間</td><td>V7の1曲RAM、アルバムRAM、逐次の各耐久試験。いずれも80 ms。</td></tr></table>
+<tr><td><code>python3 start.py v7-all</code></td><td>計24時間＋準備・集計</td><td>アルバムRAM → 1曲RAM → 逐次を各8時間、80 msで順次実行。判定は方式ごとに分け、1つのZIPに保存。FAIL後も次へ進み、中断・サスペンド検出時は停止。</td></tr>
+<tr><td>v7-album / v7-track / v7-streaming</td><td>各8時間</td><td>V7の各方式を単独で実行。中断した方式は最初から再試験。</td></tr></table>
 <h3>同じ端末で枯渇が続いた場合</h3>
 <pre><code>python3 start.py control</code></pre>
 <p>対照試験も仮想ALSAは共通です。両方で遅れた場合は環境と共通の出力処理、Hostだけで繰り返した場合は再生経路を優先して調べます。VMと比較する場合は、同じ端末・同じZIP・同じ設定で、同じ試験を1回ずつ実行します。</p>

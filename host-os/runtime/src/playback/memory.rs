@@ -22,10 +22,15 @@ pub enum SourceMode {
 pub struct Settings {
     pub mode: SourceMode,
     pub limit: usize,
+    pub gapless: bool,
 }
 
 impl Settings {
-    pub fn parse(mode: Option<&OsStr>, mib: Option<&OsStr>) -> io::Result<Self> {
+    pub fn parse(
+        mode: Option<&OsStr>,
+        mib: Option<&OsStr>,
+        gapless: Option<&OsStr>,
+    ) -> io::Result<Self> {
         let mode = match mode.map(OsStr::to_str) {
             None | Some(Some("streaming")) => SourceMode::Streaming,
             Some(Some("track")) => SourceMode::Track,
@@ -43,7 +48,16 @@ impl Settings {
             .and_then(|n| n.checked_mul(1024 * 1024))
             .filter(|&n| n > 0 && n <= isize::MAX as usize)
             .ok_or_else(|| io::Error::other("invalid AUDIOOS_MEMORY_MIB"))?;
-        Ok(Self { mode, limit })
+        let gapless = match gapless.map(OsStr::to_str) {
+            None | Some(Some("0")) => false,
+            Some(Some("1")) => true,
+            _ => return Err(io::Error::other("AUDIOOS_GAPLESS must be 0 or 1")),
+        };
+        Ok(Self {
+            mode,
+            limit,
+            gapless,
+        })
     }
 
     // Validate the entire queue before disturbing an active stream. Track mode
@@ -137,21 +151,27 @@ mod tests {
     use super::*;
     #[test]
     fn source_defaults_and_capacity_are_checked() {
-        let settings = Settings::parse(None, None).unwrap();
+        let settings = Settings::parse(None, None, None).unwrap();
         assert_eq!(settings.mode, SourceMode::Streaming);
         assert_eq!(settings.limit, 1024 * 1024 * 1024);
+        assert!(!settings.gapless);
+        for (raw, expected) in [("0", false), ("1", true)] {
+            let parsed = Settings::parse(None, None, Some(raw.as_ref())).unwrap();
+            assert_eq!(parsed.gapless, expected);
+        }
+        assert!(Settings::parse(None, None, Some("2".as_ref())).is_err());
         for (mode, expected) in [
             ("streaming", SourceMode::Streaming),
             ("track", SourceMode::Track),
             ("album", SourceMode::Album),
         ] {
-            let settings = Settings::parse(Some(mode.as_ref()), Some("2".as_ref())).unwrap();
+            let settings = Settings::parse(Some(mode.as_ref()), Some("2".as_ref()), None).unwrap();
             assert_eq!(settings.mode, expected);
             assert_eq!(settings.limit, 2 * 1024 * 1024);
         }
         for raw in ["", "zero", "0", "-1", "18446744073709551615"] {
-            assert!(Settings::parse(None, Some(raw.as_ref())).is_err());
-            assert!(Settings::parse(Some(raw.as_ref()), None).is_err());
+            assert!(Settings::parse(None, Some(raw.as_ref()), None).is_err());
+            assert!(Settings::parse(Some(raw.as_ref()), None, None).is_err());
         }
     }
 }

@@ -100,6 +100,7 @@ async fn main() -> io::Result<()> {
         let settings = playback::Settings::parse(
             env::var_os("AUDIOOS_SOURCE_MODE").as_deref(),
             env::var_os("AUDIOOS_MEMORY_MIB").as_deref(),
+            env::var_os("AUDIOOS_GAPLESS").as_deref(),
         )?;
         (label, api::live(label, output, paths, settings)?)
     };

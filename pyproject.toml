@@ -30,7 +30,8 @@ extend-exclude = ["scripts/v5-v7"]
 
 [tool.ruff.lint]
 # House style: dict(key=value), and imports grouped by hand.
-ignore = ["C408", "I001"]
+# Ruff skips the file mode rules under WSL, so only CI would report them.
+ignore = ["C408", "EXE001", "EXE002", "I001"]
 
 [tool.mypy]
 python_version = "3.10"

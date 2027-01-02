@@ -113,7 +113,7 @@ AUDIOOS_SOURCE_MODE=album AUDIOOS_MEMORY_MIB=1024 AUDIOOS_GAPLESS=1 \
 
 単体 Host で「アルバムをRAMに」を選び、停止中に **Pure Playback Mode** を有効にします。曲間で使う位置カウンターを先に用意し、再生記録はメモリ内に保持します。通常のアルバム RAM に戻すには停止して Pure を無効にしてください。起動時は `AUDIOOS_SOURCE_MODE=album AUDIOOS_PURE_PLAYBACK=1` でも指定できます。既定は無効です。
 
-CPU プリフェッチと PCM ページ固定は独立した比較用設定です。[P1 の実行手順と I/O 分析](docs/p1-measurements.md)を参照してください。`v7-all` の実行中は同じ PC で測定やビルドを行わないでください。
+CPU プリフェッチ、PCM ページ固定、[再生スレッドの CPU 固定と USB IRQ の一時変更](docs/p1-placement.md)はそれぞれ独立した比較用設定です。[P1 の実行手順と I/O 分析](docs/p1-measurements.md)を参照してください。`v7-all` の実行中は同じ PC で測定やビルドを行わないでください。
 
 ### デバイスや音源が手元にない場合
 

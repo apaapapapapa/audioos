@@ -65,6 +65,12 @@ fi
 python3 -B scripts/check-v7-all.py
 bash scripts/p1/build.sh
 python3 -B scripts/p1/test_p1.py
+python3 -B scripts/p1/test_placement.py
+python3 -I -B scripts/p1/irq.py show
+if python3 -c 'import os, sys; sys.exit(len(os.sched_getaffinity(0)) < 2)'; then
+  python3 -B scripts/p1/bench.py affinity --quick --out "$work/affinity"
+  python3 -B scripts/p1/test_p1.py "$work/affinity.zip"
+fi
 python3 -B scripts/p1/bench.py io --out "$work/io"
 python3 -B scripts/p1/bench.py smoke --out "$work/smoke"
 python3 -B scripts/p1/bench.py pure --quick --out "$work/pair"

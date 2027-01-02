@@ -1,4 +1,5 @@
 //! One blocking playback thread owns the file and sink. No per-block HTTP or UI updates.
+mod affinity;
 mod hints;
 mod memory;
 mod pure;
@@ -119,9 +120,19 @@ impl Playback {
             cache: Cache::default(),
             paused: false,
         };
+        let cpu = std::env::var_os("AUDIOOS_WORKER_CPU");
+        let (ready, startup) = mpsc::sync_channel(1);
         std::thread::Builder::new()
             .name("playback".into())
-            .spawn(move || worker.run(rx))?;
+            .spawn(move || {
+                let result = affinity::configure(cpu.as_deref());
+                let configured = result.is_ok();
+                if ready.send(result).is_ok() && configured {
+                    worker.run(rx);
+                }
+            })?;
+        // Fail before binding HTTP or opening a sink if the worker cannot pin.
+        startup.recv().map_err(io::Error::other)??;
         Ok(Self {
             library,
             report,

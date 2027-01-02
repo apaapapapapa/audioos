@@ -3,6 +3,7 @@
 import argparse
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import platform
 from statistics import median
@@ -41,13 +42,26 @@ def hardware():
 def differences(case, results):
     check(len(results) % 2 == 0 and len(results) > 0, "missing pair")
     deltas = []
+    placement_keys = []
+    if case == "affinity":
+        placement_keys = [key for key in ("migrations", "voluntary", "involuntary")
+                          if all(key in row["placement"] for row in results)]
+        check(all(r["allowed"] == results[0]["allowed"] for r in results), "allowed CPUs changed")
+        check(len({r["pin"] for r in results if r["arm"] == "affinity"}) == 1,
+              "worker CPU changed between pairs")
     for i in range(0, len(results), 2):
         left, right = results[i:i+2]
         if case != "baseline" and left["arm"] not in ("long", "album"):
             left, right = right, left
         expected = {"reuse": ("long", "short"), "baseline": ("album", "album")}.get(case, ("album", case))
         check((left["arm"], right["arm"]) == expected, "different pairing")
-        for key in ("host_sha256", "plugin_sha256", "wav_sha256", "allowed", "worker", "max_pcm_bytes",
+        if case == "affinity":
+            check(left["worker"] == left["allowed"] and len(left["worker"]) > 1
+                  and left["pin"] is None and right["worker"] == [right["pin"]]
+                  and right["pin"] in left["allowed"], "invalid affinity comparison")
+        else:
+            check(left["worker"] == right["worker"], "mismatched worker")
+        for key in ("host_sha256", "plugin_sha256", "wav_sha256", "allowed", "max_pcm_bytes",
                     "keys", "seconds", "frames", "windows"):
             check(left[key] == right[key], f"mismatched {key}")
         d = {k:right[k]-left[k] for k in ("service_p999_ns", "service_max_ns", "min_buffer_ns", "peak_rss_kib")}
@@ -57,6 +71,13 @@ def differences(case, results):
         if "pmu" in left:
             check(left["pmu"]["event"] == right["pmu"]["event"], "different events")
             d["per_million"] = right["pmu"]["median_per_million"]-left["pmu"]["median_per_million"]
+        for key in placement_keys:
+            d["worker_"+key] = right["placement"][key] - left["placement"][key]
+        if case == "affinity":
+            cpu = str(right["pin"])
+            for key in ("interrupts", "softirqs"):
+                if all(cpu in r["placement"].get(key, {}) for r in results):
+                    d["cpu_"+key] = right["placement"][key][cpu] - left["placement"][key][cpu]
         deltas.append(d)
     return dict(pairs=deltas, median={k:median(row[k] for row in deltas) for k in deltas[0]},
                 maximum_absolute={k:max(abs(row[k]) for row in deltas) for k in deltas[0]})
@@ -94,6 +115,18 @@ def report(out, summary):
         for key, mid in summary["comparison"]["median"].items():
             values = ", ".join(f"{d[key]:.3f}" for d in summary["comparison"]["pairs"])
             lines.append(f"| {key} | {values} | {mid:.3f} |")
+    if summary.get("requested_cpu") is not None:
+        cpu = str(summary["requested_cpu"])
+        lines += ["", "## CPU 配置", "",
+                  f"準備から終了までの差分。IRQ と softirq は CPU {cpu} 全体。欠測は未測定と表示。", "",
+                  "| 条件 | 再生 CPU | 移動 | 自発切替 | 非自発切替 | 番号付き IRQ | softirq |",
+                  "| --- | --- | ---: | ---: | ---: | ---: | ---: |"]
+        for r in rows:
+            stats = r["placement"]
+            values = [stats.get(k, "未測定") for k in ("migrations", "voluntary", "involuntary")]
+            values += [stats.get(k, {}).get(cpu, "未測定") for k in ("interrupts", "softirqs")]
+            pin = "固定なし" if r["pin"] is None else cpu
+            lines.append(f"| {r['arm']} | {pin} | " + " | ".join(map(str, values)) + " |")
     if summary.get("error"):
         lines.extend(["", summary["error"]])
     (out/"report.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
@@ -153,6 +186,14 @@ def main():
     parser.add_argument("--out", type=Path, help="new directory outside the fixed field kit")
     args = parser.parse_args()
     args.smoke = args.case == "smoke" or args.quick
+    allowed = os.sched_getaffinity(0)
+    if args.case == "affinity":
+        if len(allowed) < 2:
+            parser.error("affinity comparison needs at least two allowed CPUs")
+        if args.worker_cpu is None:
+            args.worker_cpu = max(allowed)
+    if args.worker_cpu is not None and args.worker_cpu not in allowed:
+        parser.error("worker CPU outside allowed set")
     if args.case != "io" and (args.kit or args.single or args.seconds != 1):
         parser.error("--kit, --seconds and --single apply to io")
     if args.case not in PAIRS and (args.quick or args.reverse):

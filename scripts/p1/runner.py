@@ -11,6 +11,7 @@ import tempfile
 import time
 from contextlib import ExitStack, closing
 
+import placement
 from plans import CONFIG, playlist
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -88,6 +89,10 @@ def run_trial(out, host, plugin, arm, args):
                    AUDIOOS_SOURCE_MODE=source, AUDIOOS_ALSA_BUFFER_MS="80")
         if arm in CONFIG:
             env[CONFIG[arm]] = "1"
+        pin = args.worker_cpu if args.case != "affinity" or arm == "affinity" else None
+        # The immutable kit predates the Host option. Keep its external pinning.
+        if pin is not None and not args.kit:
+            env["AUDIOOS_WORKER_CPU"] = str(pin)
         with socket.socket() as probe:
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             probe.bind(("127.0.0.1", 8787))
@@ -95,11 +100,15 @@ def run_trial(out, host, plugin, arm, args):
                                     stdout=log, stderr=subprocess.STDOUT))
         stack.callback(proc.kill)
         child.close()
-        tid, allowed, _ = configure(proc, False)
-        if args.worker_cpu is not None:
-            check(args.worker_cpu in allowed, "worker CPU outside allowed set")
-            os.sched_setaffinity(tid, {args.worker_cpu})
-        meta.update(allowed=allowed, worker=sorted(os.sched_getaffinity(tid)), tid=tid)
+        tid, initial, _ = configure(proc, False)
+        allowed = sorted(os.sched_getaffinity(proc.pid))
+        if pin is not None and args.kit:
+            check(pin in initial, "worker CPU outside allowed set")
+            os.sched_setaffinity(tid, {pin})
+        worker = sorted(os.sched_getaffinity(tid))
+        check(allowed == sorted(os.sched_getaffinity(0)), "Host main CPU set changed")
+        check(worker == (allowed if pin is None else [pin]), "worker CPU set differs from plan")
+        meta.update(allowed=allowed, worker=worker, tid=tid, pin=pin)
         meter = Meter(proc.pid, tid)
         counters = None
         samples = []
@@ -109,6 +118,7 @@ def run_trial(out, host, plugin, arm, args):
             meta["counters"] = counters.info
             write_json(out/"counters.json", counters.info)
         rows = []
+        placement_start = placement.snapshot(tid) if args.worker_cpu is not None else None
         begin = meter.stamp()
         wall = time.time_ns()
         before = meter.read()
@@ -173,6 +183,9 @@ def run_trial(out, host, plugin, arm, args):
         check(not any(state[k] for k in ("playing", "loading", "paused", "failed", "memoryBytes"))
               and state["trackId"] == queue[-1] and state["elapsedMs"] == seconds*1000, "invalid terminal state")
         check(sorted(os.sched_getaffinity(tid)) == meta["worker"], "worker CPU set changed")
+        check(sorted(os.sched_getaffinity(proc.pid)) == allowed, "Host main CPU set changed")
+        if placement_start is not None:
+            meta["placement"] = placement.delta(placement_start, placement.snapshot(tid))
         check(plan.tell() == len(keys)*v7.v5.ROW.size, "incomplete plan")
         if arm == "pure":
             with closing(http.client.HTTPConnection("127.0.0.1", 8787, timeout=4)) as conn:

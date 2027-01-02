@@ -16,6 +16,7 @@ import urllib.error
 import urllib.request
 import wave
 from contextlib import contextmanager
+from itertools import pairwise
 from pathlib import Path
 
 # Keep the 32-bit regression separate from the four V1 formats.
@@ -29,9 +30,11 @@ def environment(settings):
 
 @contextmanager
 def service(*args, pass_fds=(), **settings):
-    with subprocess.Popen(args, stdout=subprocess.PIPE, env=environment(settings),
-                          pass_fds=pass_fds, text=True) as proc:
+    with subprocess.Popen(
+        args, stdout=subprocess.PIPE, env=environment(settings), pass_fds=pass_fds, text=True
+    ) as proc:
         try:
+            assert proc.stdout
             assert select.select([proc.stdout], [], [], 5)[0], "startup timed out"
             line = proc.stdout.readline()
             assert "AudioOS" in line, f"failed to start {args[0]}"
@@ -43,7 +46,8 @@ def service(*args, pass_fds=(), **settings):
 
 def api(path, method="GET", body=None, expected=200):
     request = urllib.request.Request(
-        "http://127.0.0.1:8787/api/" + path, method=method,
+        "http://127.0.0.1:8787/api/" + path,
+        method=method,
         data=json.dumps(body).encode() if body is not None else None,
         headers={"Content-Type": "application/json"},
     )
@@ -174,8 +178,10 @@ def compare(mode, paths, pcm, tracks, captures, source):
         capture.unlink()
         assert api("command", "POST", "stop")["elapsedMs"] == 0
         check_resume(capture, track, data, paths[track["id"] - 1], source)
-        print(f"{mode} {source} id={track['id']} {track['title']}: ALSA captured identical PCM, "
-              f"pause/resume: all frames preserved ({FRAMES}, {encoding})")
+        print(
+            f"{mode} {source} id={track['id']} {track['title']}: ALSA captured identical PCM, "
+            f"pause/resume: all frames preserved ({FRAMES}, {encoding})"
+        )
 
 
 def sources(mode, paths, pcm, tracks, captures):
@@ -186,13 +192,14 @@ def sources(mode, paths, pcm, tracks, captures):
 def check_album(host, output, paths, pcm, tracks, captures):
     # Queue order differs from the library. Start mid-queue, with a duplicate ID.
     order = [4, 0, 2, 1, 3, 4]
-    items = [queue(i+1)["tracks"][0] for i in order]
+    items = [queue(i + 1)["tracks"][0] for i in order]
     request = {"tracks": items, "index": 1}
     capture = captures / "44100-S16_LE-2.raw"
     os.mkfifo(capture)
-    with service(host, *paths, **output, AUDIOOS_SOURCE_MODE="album",
-                 AUDIOOS_GAPLESS="1", AUDIOOS_MEMORY_MIB="1"), \
-            os.fdopen(os.open(capture, os.O_RDONLY | os.O_NONBLOCK), "rb", buffering=0) as pipe:
+    with (
+        service(host, *paths, **output, AUDIOOS_SOURCE_MODE="album", AUDIOOS_GAPLESS="1", AUDIOOS_MEMORY_MIB="1"),
+        os.fdopen(os.open(capture, os.O_RDONLY | os.O_NONBLOCK), "rb", buffering=0) as pipe,
+    ):
         fcntl.fcntl(pipe, fcntl.F_SETPIPE_SZ, 4096)
         api("source", "PUT", "other", 422)
         assert sum(map(len, pcm)) < 2**20 < sum(len(pcm[i]) for i in order)
@@ -206,8 +213,7 @@ def check_album(host, output, paths, pcm, tracks, captures):
         assert read_pipe(pipe) == pcm[0]
         wait_stopped(tracks[4])
         capture.unlink()
-        for i, filename in enumerate(("48000-S16_LE", "96000-S24_3LE", "192000-S24_3LE",
-                                      "192000-S32_LE"), 1):
+        for i, filename in enumerate(("48000-S16_LE", "96000-S24_3LE", "192000-S24_3LE", "192000-S32_LE"), 1):
             dest = captures / (filename + "-2.raw")
             assert dest.read_bytes() == pcm[i]
             dest.unlink()
@@ -290,8 +296,12 @@ def interrupt_output(pipe, command):
     control = http.client.HTTPConnection("127.0.0.1", 8787, timeout=5)
     try:
         replace = isinstance(command, dict)
-        control.request("PUT" if replace else "POST", "/api/queue" if replace else "/api/command",
-                        json.dumps(command), {"Content-Type": "application/json"})
+        control.request(
+            "PUT" if replace else "POST",
+            "/api/queue" if replace else "/api/command",
+            json.dumps(command),
+            {"Content-Type": "application/json"},
+        )
         # Release backpressure until the previous output closes.
         pcm = read_pipe(pipe, pace=True)
         response = control.getresponse()
@@ -303,8 +313,9 @@ def interrupt_output(pipe, command):
 
 def check_swaps(root, host, output, captures, evidence):
     sizes = [524288, 524288, 524288, 262144]
-    paths = [write_wav(root / f"swap-{i}.wav", 48000 if i < 2 else 44100, bytes([i+1])*n)
-             for i, n in enumerate(sizes)]
+    paths = [
+        write_wav(root / f"swap-{i}.wav", 48000 if i < 2 else 44100, bytes([i + 1]) * n) for i, n in enumerate(sizes)
+    ]
     albums = [(album(1, 2), 48000, sum(sizes[:2])), (album(3, 4), 44100, sum(sizes[2:]))]
 
     def playing(pipe, queue, size):
@@ -314,8 +325,9 @@ def check_swaps(root, host, output, captures, evidence):
         assert state["memoryBytes"] == size and state["memoryLimitBytes"] == 2**20, state
 
     samples = []
-    with service(host, *paths, **output, AUDIOOS_SOURCE_MODE="album",
-                 AUDIOOS_GAPLESS="1", AUDIOOS_MEMORY_MIB="1") as proc:
+    with service(
+        host, *paths, **output, AUDIOOS_SOURCE_MODE="album", AUDIOOS_GAPLESS="1", AUDIOOS_MEMORY_MIB="1"
+    ) as proc:
         base = Path(f"/proc/{proc.pid}")
         baseline = len(list((base / "fd").iterdir()))
         for cycle in range(1, 101):
@@ -332,10 +344,18 @@ def check_swaps(root, host, output, captures, evidence):
             deadline = time.monotonic() + 1
             while (fds := len(list((base / "fd").iterdir()))) > baseline and time.monotonic() < deadline:
                 time.sleep(0.005)
-            rss = next(int(line.split()[1]) for line in (base / "status").read_text().splitlines()
-                       if line.startswith("VmRSS:"))
-            record = dict(cycle=cycle, from_id=a["tracks"][0]["id"], to_id=b["tracks"][0]["id"],
-                          loaded_bytes=size_b, released_memory_bytes=stop["memoryBytes"], rss_kib=rss, fds=fds)
+            rss = next(
+                int(line.split()[1]) for line in (base / "status").read_text().splitlines() if line.startswith("VmRSS:")
+            )
+            record = dict(
+                cycle=cycle,
+                from_id=a["tracks"][0]["id"],
+                to_id=b["tracks"][0]["id"],
+                loaded_bytes=size_b,
+                released_memory_bytes=stop["memoryBytes"],
+                rss_kib=rss,
+                fds=fds,
+            )
             print(json.dumps(record), file=evidence, flush=True)
             samples.append(rss)
             assert fds == baseline, record
@@ -350,42 +370,46 @@ def check_swaps(root, host, output, captures, evidence):
             assert api("status") == paused
             assert api("command", "POST", "play")["playing"]
             assert first + read_pipe(pipe) == paths[0].read_bytes()[44:] + paths[1].read_bytes()[44:]
-            wait_stopped({"id": 2, "durationMs": (sizes[1]*1000 + 191999)//192000})
+            wait_stopped({"id": 2, "durationMs": (sizes[1] * 1000 + 191999) // 192000})
         paths[-1].unlink()
         api("queue", "PUT", album(3, 4), 202)
         assert wait_idle()["failed"] and not any(captures.iterdir())
-    print(f"P0: 100 live album swaps and releases, stable descriptor count {baseline}, "
-          f"RSS KiB first/min/max/last {samples[0]}/{min(samples)}/{max(samples)}/{samples[-1]}")
-
+    print(
+        f"P0: 100 live album swaps and releases, stable descriptor count {baseline}, "
+        f"RSS KiB first/min/max/last {samples[0]}/{min(samples)}/{max(samples)}/{samples[-1]}"
+    )
 
 
 def check_gapless(root, plugins, host, host_only, target, evidence):
     # Exactly 100 joins. Include adjacent cuts one frame apart and partial
     # 20 ms blocks after prefill. One WAV and its pieces use the same counter.
     signal = b"".join(struct.pack("<I", 32000000 + i) for i in range(96000))
-    edges = [0, 4800] + [4801 + i*893 for i in range(99)] + [96000]
+    edges = [0, 4800] + [4801 + i * 893 for i in range(99)] + [96000]
     whole = write_wav(root / "whole.wav", 48000, signal)
-    pieces = [write_wav(root / f"part-{a}.wav", 48000, signal[a*4:b*4])
-              for a, b in zip(edges, edges[1:])]
-    changed = write_wav(root / "changed.wav", 44100, signal[:44100*4])
+    pieces = [write_wav(root / f"part-{a}.wav", 48000, signal[a * 4 : b * 4]) for a, b in pairwise(edges)]
+    changed = write_wav(root / "changed.wav", 44100, signal[: 44100 * 4])
     paths = [whole, *pieces, changed]
     assert len(pieces) == 101
     config = root / "clock.conf"
-    config.write_text("pcm.hw { @args [ CARD DEV ] @args.CARD { type string } "
-                      "@args.DEV { type integer } type audioosv5 }\n")
+    config.write_text(
+        "pcm.hw { @args [ CARD DEV ] @args.CARD { type string } @args.DEV { type integer } type audioosv5 }\n"
+    )
     options = dict(AUDIOOS_SOURCE_MODE="album", AUDIOOS_GAPLESS="1")
     remote = dict(AUDIOOS_MODE="host-only", AUDIOOS_TARGET_ADDR="127.0.0.1:8788")
     for mode in ("standalone", "host-only"):
-        with tempfile.TemporaryFile() as plan, tempfile.TemporaryFile() as events, \
-                tempfile.TemporaryFile() as times:
+        with tempfile.TemporaryFile() as plan, tempfile.TemporaryFile() as events, tempfile.TemporaryFile() as times:
             # Only three opens allowed: reference, split signal, different rate.
             for seq, rate, seconds in [(1, 48000, 2), (2, 48000, 2), (3, 44100, 1)]:
                 plan.write(struct.pack("=5I", seq, 1, rate, 16, seconds))
             plan.seek(0)
             fds = dict(V5_PLAN=plan.fileno(), V5_EVENTS=events.fileno(), V5_TIMES=times.fileno())
-            clock = dict(ALSA_CONFIG_PATH=str(config), ALSA_PLUGIN_DIR=str(plugins),
-                         AUDIOOS_DEVICE="hw:V5,0", pass_fds=tuple(fds.values()),
-                         **{k: str(v) for k, v in fds.items()})
+            clock = dict(
+                ALSA_CONFIG_PATH=str(config),
+                ALSA_PLUGIN_DIR=str(plugins),
+                AUDIOOS_DEVICE="hw:V5,0",
+                pass_fds=tuple(fds.values()),
+                **{k: str(v) for k, v in fds.items()},
+            )
 
             def play():
                 api("queue", "PUT", album(1), 202)
@@ -403,18 +427,19 @@ def check_gapless(root, plugins, host, host_only, target, evidence):
             rows = [list(map(int, line.split())) for line in events]
             assert len(rows) == 3 and not plan.read(), rows
             for i, (row, frames, seconds) in enumerate(zip(rows, [96000, 96000, 44100], [2, 2, 1]), 1):
-                assert row[:5] == [i, 1, frames//seconds, 16, frames], row
-                assert row[6] - row[5] >= seconds*10**9 and row[7] > 0, row
+                assert row[:5] == [i, 1, frames // seconds, 16, frames], row
+                assert row[6] - row[5] >= seconds * 10**9 and row[7] > 0, row
                 assert row[8:10] == [0, 0] and row[11] == 80, row
             assert rows[0][10] == 99 and rows[1][10] > 99 and rows[2][10] == 49
-            assert times.tell() == 8*sum(r[10] for r in rows)
+            assert times.tell() == 8 * sum(r[10] for r in rows)
             reopen = rows[2][5] - rows[1][6]
             assert reopen >= 0
-            record = dict(mode=mode, boundaries=100, frames=96000, shortages=0,
-                          rate_change_ns=reopen, events=rows)
+            record = dict(mode=mode, boundaries=100, frames=96000, shortages=0, rate_change_ns=reopen, events=rows)
             print(json.dumps(record), file=evidence, flush=True)
-            print(f"P0: {mode}, reference and 101 pieces identical, 100 joins, "
-                  f"0 underruns, 48→44.1 kHz reopen {reopen/1e6:.3f} ms")
+            print(
+                f"P0: {mode}, reference and 101 pieces identical, 100 joins, "
+                f"0 underruns, 48→44.1 kHz reopen {reopen / 1e6:.3f} ms"
+            )
 
     # Hold the last PCM ACK of a one-frame track, then reject it. No frame
     # or status of the next track should have been sent, and all RAM must go.
@@ -429,7 +454,7 @@ def check_gapless(root, plugins, host, host_only, target, evidence):
                 conn.settimeout(5)
                 assert reader.read(10) == struct.pack("!4sIH", b"AOS1", 48000, 16)
                 conn.sendall(b"\1")
-                assert reader.read(6) == b"\0\1" + signal[4800*4:4801*4]
+                assert reader.read(6) == b"\0\1" + signal[4800 * 4 : 4801 * 4]
                 state = api("status")
                 assert state["playing"] and state["trackId"] == 1 and state["elapsedMs"] == 0, state
                 assert not select.select([conn], [], [], 0.03)[0]
@@ -442,12 +467,15 @@ def check_gapless(root, plugins, host, host_only, target, evidence):
 def check_profiles(root, host, host_only, output, paths, pcm, tracks, captures, remote):
     # The control is standalone album-only. Reject conflicting experiments before binding a port.
     settings = dict(AUDIOOS_SOURCE_MODE="album", AUDIOOS_PURE_PLAYBACK="1")
-    for binary, opts in [(host, output | {"AUDIOOS_WORKER_CPU": "4294967296"}),
-                         (host_only, remote | {"AUDIOOS_WORKER_CPU": "-1"}),
-                         (host_only, remote | settings), (host, output | {"AUDIOOS_PURE_PLAYBACK": "1"}),
-                         (host, output | settings | {"AUDIOOS_PREFETCH": "1"}),
-                         (host, output | {"AUDIOOS_LOCK_PCM": "auto"})]:
-        result = subprocess.run([binary, paths[0]], env=environment(opts), capture_output=True, timeout=4)
+    for binary, opts in [
+        (host, output | {"AUDIOOS_WORKER_CPU": "4294967296"}),
+        (host_only, remote | {"AUDIOOS_WORKER_CPU": "-1"}),
+        (host_only, remote | settings),
+        (host, output | {"AUDIOOS_PURE_PLAYBACK": "1"}),
+        (host, output | settings | {"AUDIOOS_PREFETCH": "1"}),
+        (host, output | {"AUDIOOS_LOCK_PCM": "auto"}),
+    ]:
+        result = subprocess.run([binary, paths[0]], env=environment(opts), capture_output=True, timeout=4, check=False)
         assert result.returncode != 0 and b"AudioOS Host" not in result.stdout
     with service(host, *paths, **output, AUDIOOS_GAPLESS="1", AUDIOOS_MEMORY_MIB="1"):
         assert api("pure") is None and not api("status")["purePlayback"]
@@ -467,13 +495,19 @@ def check_profiles(root, host, host_only, output, paths, pcm, tracks, captures, 
             saved = paths[0].read_bytes()
             paths[0].write_bytes(b"")
             assert api("command", "POST", "play")["playing"]
-            assert first + read_pipe(pipe) == pcm[0]*2
+            assert first + read_pipe(pipe) == pcm[0] * 2
             wait_stopped(tracks[0])
             paths[0].write_bytes(saved)
         report = api("pure")
-        assert report["outcome"] == "complete" and report["frames"] == 2*FRAMES and not report["dropped"]
+        assert report["outcome"] == "complete" and report["frames"] == 2 * FRAMES and not report["dropped"]
         assert [e["state"] for e in report["events"]] == [
-            "loading", "playing", "paused", "playing", "playing", "complete"]
+            "loading",
+            "playing",
+            "paused",
+            "playing",
+            "playing",
+            "complete",
+        ]
         with blocked_sink(captures, 44100) as pipe:
             api("queue", "PUT", album(1), 202)
             assert select.select([pipe], [], [], 5)[0]
@@ -490,10 +524,12 @@ def check_profiles(root, host, host_only, output, paths, pcm, tracks, captures, 
         api("pure", "PUT", True, 409)
         compare("standalone", paths, pcm, tracks, captures, "album")
     # Validate a smaller-than-block tail and release of page locks on stop.
-    if resource.getrlimit(resource.RLIMIT_MEMLOCK)[0] >= 512*1024:
+    if resource.getrlimit(resource.RLIMIT_MEMLOCK)[0] >= 512 * 1024:
         with service(host, paths[0], **output, **settings, AUDIOOS_LOCK_PCM="1") as proc:
+
             def pinned():
                 return int(Path(f"/proc/{proc.pid}/status").read_text().split("VmLck:")[1].split()[0])
+
             baseline = pinned()
             with blocked_sink(captures, 44100) as pipe:
                 api("queue", "PUT", album(1), 202)
@@ -535,8 +571,7 @@ pcm.null "hw:TEST,0"
 ''')
     output = dict(ALSA_CONFIG_PATH=str(config), AUDIOOS_DEVICE="hw:TEST,0")
     missing = output | {"AUDIOOS_DEVICE": "hw:MISSING,0"}
-    remote = dict(AUDIOOS_MODE="host-only", AUDIOOS_TARGET_ADDR="127.0.0.1:8788",
-                  ALSA_CONFIG_PATH=str(config))
+    remote = dict(AUDIOOS_MODE="host-only", AUDIOOS_TARGET_ADDR="127.0.0.1:8788", ALSA_CONFIG_PATH=str(config))
     paths, pcm, tracks = fixtures(root)
 
     invalid = root / "unsupported.wav"
@@ -544,8 +579,9 @@ pcm.null "hw:TEST,0"
         f.setparams((2, 1, 48000, 0, "NONE", ""))
         f.writeframes(bytes(128))
     for settings in (output, remote):
-        rejected = subprocess.run([host, invalid], env=environment(settings), timeout=5,
-                                  capture_output=True, text=True)
+        rejected = subprocess.run(
+            [host, invalid], env=environment(settings), timeout=5, capture_output=True, text=True, check=False
+        )
         assert rejected.returncode != 0 and "expected stereo PCM WAV" in rejected.stderr
         assert not any(captures.iterdir())
     print("unsupported 8-bit input rejected at startup in both modes")

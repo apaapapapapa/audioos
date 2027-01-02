@@ -71,24 +71,21 @@ def fixture(path, key, seconds):
                     block[i::6] = raw[i::4]
                 block[4::6] = b"\xa5" * rate
                 block[5::6] = b"\x5a" * rate
-                raw = block
+                raw = bytes(block)
             f.writeframesraw(raw)
 
 
 def prepare(root, ids, seconds):
     root.mkdir(parents=True)
     (root / "alsa.conf").write_text(
-        "pcm.hw { @args [ CARD DEV ] @args.CARD { type string } "
-        "@args.DEV { type integer } type audioosv5 }\n"
+        "pcm.hw { @args [ CARD DEV ] @args.CARD { type string } @args.DEV { type integer } type audioosv5 }\n"
     )
     files = []
     for key in range(1, max(ids) + 1):
         path = root / f"{key}.wav"
         fixture(path, key, seconds)
         files.append(path)
-    (root / "plan").write_bytes(b"".join(
-        ROW.pack(i, key, *fmt(key), seconds) for i, key in enumerate(ids, 1)
-    ))
+    (root / "plan").write_bytes(b"".join(ROW.pack(i, key, *fmt(key), seconds) for i, key in enumerate(ids, 1)))
     return files
 
 
@@ -97,8 +94,9 @@ def request(queue=None):
     if queue is None:
         req = urllib.request.Request(url + "status")
     else:
-        req = urllib.request.Request(url + "queue", json.dumps(queue).encode(),
-                                     {"Content-Type": "application/json"}, method="PUT")
+        req = urllib.request.Request(
+            url + "queue", json.dumps(queue).encode(), {"Content-Type": "application/json"}, method="PUT"
+        )
     with API.open(req, timeout=3) as res:
         state = json.load(res)
     check(state["mode"] == "standalone" and state["failed"] is False, f"Host error: {state}")
@@ -137,8 +135,7 @@ def cpu_ticks(pid):
 
 def memory(pid):
     lines = Path(f"/proc/{pid}/status").read_text().splitlines()
-    rss = {line.split(":")[0]: int(line.split()[1]) for line in lines
-           if line.startswith(("VmRSS:", "VmHWM:"))}
+    rss = {line.split(":")[0]: int(line.split()[1]) for line in lines if line.startswith(("VmRSS:", "VmHWM:"))}
     check(rss["VmHWM"] >= rss["VmRSS"] > 0, "missing RSS readings")
     return rss["VmRSS"], rss["VmHWM"]
 
@@ -154,8 +151,8 @@ def evaluate(events, samples, ids, seconds, begin, end, wall, buffer_ms=80):
     gaps = []
     for i, row in enumerate(rows):
         seq, key, rate, bits, count, start, done, margin, empty, late, n, actual_ms = row
-        check(actual_ms == buffer_ms and buffer_ms in (80, 500), f"track {i+1} buffer size")
-        check((seq, key, rate, bits) == (i + 1, ids[i], *fmt(ids[i])), f"track {i+1} order or format")
+        check(actual_ms == buffer_ms and buffer_ms in (80, 500), f"track {i + 1} buffer size")
+        check((seq, key, rate, bits) == (i + 1, ids[i], *fmt(ids[i])), f"track {i + 1} order or format")
         check(count == rate * seconds, f"track {seq} frame count")
         check(previous <= start and start + seconds * NS <= done <= end, f"track {seq} clock")
         check(n == 50 * seconds - 1, f"track {seq} sample count")
@@ -171,13 +168,21 @@ def evaluate(events, samples, ids, seconds, begin, end, wall, buffer_ms=80):
     check(len(samples) == timing_count and timing_count, "missing or extra service measurements")
     ordered = sorted(samples)
     return {
-        "frames": frames, "tracks": len(rows), "same_format_reopens": reopens,
-        "rate_changes": len(rows) - 1 - reopens, "shortages": shortages,
-        "min_buffer_ns": min(r[7] for r in rows), "max_starvation_ns": max(r[9] for r in rows),
-        "max_reopen_gap_ns": max(gaps, default=0), "samples": timing_count,
+        "frames": frames,
+        "tracks": len(rows),
+        "same_format_reopens": reopens,
+        "rate_changes": len(rows) - 1 - reopens,
+        "shortages": shortages,
+        "min_buffer_ns": min(r[7] for r in rows),
+        "max_starvation_ns": max(r[9] for r in rows),
+        "max_reopen_gap_ns": max(gaps, default=0),
+        "samples": timing_count,
         "service_p999_ns": ordered[(999 * timing_count - 1) // 1000],
-        "service_max_ns": ordered[-1], "monotonic_s": (end - begin) / NS,
-        "wall_s": wall / NS, "pcm_mismatches": 0, "unexpected_stops": 0,
+        "service_max_ns": ordered[-1],
+        "monotonic_s": (end - begin) / NS,
+        "wall_s": wall / NS,
+        "pcm_mismatches": 0,
+        "unexpected_stops": 0,
     }
 
 
@@ -191,11 +196,16 @@ def observe(host, out, ids, seconds, pinned, plan, fail_fast, buffer_ms):
     total = len(ids) * seconds
     queue = {"index": 0, "tracks": [{"id": k, "durationMs": seconds * 1000} for k in ids]}
     meta = {
-        "buffer_ms": buffer_ms, "machine": platform.machine(), "kernel": platform.release(),
+        "buffer_ms": buffer_ms,
+        "machine": platform.machine(),
+        "kernel": platform.release(),
         "host_sha256": hashlib.sha256(HOST.read_bytes()).hexdigest(),
         "plugin_sha256": hashlib.sha256(ALSA.read_bytes()).hexdigest(),
-        "placement": "pinned" if pinned else "default", "allowed": available, "worker": cpus,
-        "expected_s": total, "started_utc": datetime.now(timezone.utc).isoformat(),
+        "placement": "pinned" if pinned else "default",
+        "allowed": available,
+        "worker": cpus,
+        "expected_s": total,
+        "started_utc": datetime.now(timezone.utc).isoformat(),
     }
     rss, _ = memory(host.pid)
     initial_ticks = cpu_ticks(host.pid)
@@ -210,19 +220,35 @@ def observe(host, out, ids, seconds, pinned, plan, fail_fast, buffer_ms):
         check(host.poll() is None, "unexpected Host exit")
         if elapsed >= next_log or fail_fast:
             data = (out / "events.txt").read_text()
-            rows = data[:data.rfind("\n") + 1].splitlines()
+            rows = data[: data.rfind("\n") + 1].splitlines()
             if fail_fast and any(int(row.split()[8]) for row in rows):
-                raise RuntimeError(f"buffer exhausted within {len(rows)} completed tracks, "
-                                   f"{elapsed:.3f} s elapsed; incomplete, see events.txt and host.log")
+                raise RuntimeError(
+                    f"buffer exhausted within {len(rows)} completed tracks, "
+                    f"{elapsed:.3f} s elapsed; incomplete, see events.txt and host.log"
+                )
         if elapsed >= next_log:
-            progress = dict(meta, elapsed_s=round(elapsed, 3), complete_tracks=len(rows),
-                            track_id=state["trackId"], track_ms=state["elapsedMs"],
-                            shortages=sum(int(row.split()[8]) for row in rows),
-                            completed_frames=sum(int(row.split()[4]) for row in rows))
+            progress = dict(
+                meta,
+                elapsed_s=round(elapsed, 3),
+                complete_tracks=len(rows),
+                track_id=state["trackId"],
+                track_ms=state["elapsedMs"],
+                shortages=sum(int(row.split()[8]) for row in rows),
+                completed_frames=sum(int(row.split()[4]) for row in rows),
+            )
             write_json(out / "progress.json", progress)
             if not next_log or elapsed >= 300 and next_log % 300 == 0:
-                print("V5 running", out.name, progress["elapsed_s"], "/", total,
-                      "seconds,", len(rows), "tracks drained", flush=True)
+                print(
+                    "V5 running",
+                    out.name,
+                    progress["elapsed_s"],
+                    "/",
+                    total,
+                    "seconds,",
+                    len(rows),
+                    "tracks drained",
+                    flush=True,
+                )
             next_log += 60
         time.sleep(0.05 if total - elapsed < 1 else 1)
         state = request()
@@ -230,19 +256,29 @@ def observe(host, out, ids, seconds, pinned, plan, fail_fast, buffer_ms):
     ticks = cpu_ticks(host.pid) - initial_ticks
     final_rss, peak = memory(host.pid)
     check(host.poll() is None and sorted(os.sched_getaffinity(tid)) == cpus, "worker lost or moved")
-    check(state["playing"] is False and state["trackId"] == ids[-1]
-          and state["elapsedMs"] == state["durationMs"] == seconds * 1000, "unexpected stop")
+    check(
+        state["playing"] is False
+        and state["trackId"] == ids[-1]
+        and state["elapsedMs"] == state["durationMs"] == seconds * 1000,
+        "unexpected stop",
+    )
     check(os.lseek(plan.fileno(), 0, os.SEEK_CUR) == len(ids) * ROW.size, "incomplete plan")
     samples = array.array("Q")
     samples.frombytes((out / "times.bin").read_bytes())
-    metrics = evaluate((out / "events.txt").read_text(), samples, ids, seconds,
-                       begin, end, wall_end - wall_start, buffer_ms)
-    meta.update(metrics, cpu_percent=round(100 * ticks / os.sysconf("SC_CLK_TCK") /
-                                          metrics["monotonic_s"], 5),
-                cpu_ticks=ticks, vm_steal_ticks=steal_ticks() - steal,
-                ticks_per_s=os.sysconf("SC_CLK_TCK"),
-                initial_rss_kib=rss, final_rss_kib=final_rss, peak_rss_kib=peak,
-                result="FAIL" if metrics["shortages"] else "PASS")
+    metrics = evaluate(
+        (out / "events.txt").read_text(), samples, ids, seconds, begin, end, wall_end - wall_start, buffer_ms
+    )
+    meta.update(
+        metrics,
+        cpu_percent=round(100 * ticks / os.sysconf("SC_CLK_TCK") / metrics["monotonic_s"], 5),
+        cpu_ticks=ticks,
+        vm_steal_ticks=steal_ticks() - steal,
+        ticks_per_s=os.sysconf("SC_CLK_TCK"),
+        initial_rss_kib=rss,
+        final_rss_kib=final_rss,
+        peak_rss_kib=peak,
+        result="FAIL" if metrics["shortages"] else "PASS",
+    )
     return meta
 
 
@@ -252,17 +288,26 @@ def trial(root, out, files, ids, seconds, pinned=False, fail_fast=False, buffer_
     with socket.socket() as probe:
         probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         probe.bind(("127.0.0.1", 8787))
-    with (root / "plan").open("rb") as plan, (out / "events.txt").open("xb") as events, \
-            (out / "times.bin").open("xb") as times, (out / "host.log").open("xb") as log:
+    with (
+        (root / "plan").open("rb") as plan,
+        (out / "events.txt").open("xb") as events,
+        (out / "times.bin").open("xb") as times,
+        (out / "host.log").open("xb") as log,
+    ):
         fds = dict(V5_PLAN=plan.fileno(), V5_EVENTS=events.fileno(), V5_TIMES=times.fileno())
         env = {k: v for k, v in os.environ.items() if not k.startswith(("AUDIOOS_", "ALSA_"))}
         env.update({k: str(v) for k, v in fds.items()})
-        env.update(ALSA_PLUGIN_DIR=str(ALSA.parent), ALSA_CONFIG_PATH=str(root / "alsa.conf"),
-                   AUDIOOS_MODE="standalone", AUDIOOS_DEVICE="hw:V5,0")
+        env.update(
+            ALSA_PLUGIN_DIR=str(ALSA.parent),
+            ALSA_CONFIG_PATH=str(root / "alsa.conf"),
+            AUDIOOS_MODE="standalone",
+            AUDIOOS_DEVICE="hw:V5,0",
+        )
         if buffer_ms != 80:
             env["AUDIOOS_ALSA_BUFFER_MS"] = str(buffer_ms)
-        with subprocess.Popen([HOST, *files], env=env, pass_fds=tuple(fds.values()),
-                              stdout=log, stderr=subprocess.STDOUT) as host:
+        with subprocess.Popen(
+            [HOST, *files], env=env, pass_fds=tuple(fds.values()), stdout=log, stderr=subprocess.STDOUT
+        ) as host:
             try:
                 report = observe(host, out, ids, seconds, pinned, plan, fail_fast, buffer_ms)
             except Exception as error:
@@ -282,11 +327,17 @@ def trial(root, out, files, ids, seconds, pinned=False, fail_fast=False, buffer_
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", choices=["smoke", "switch", "endurance", "compare", "compare-buffer"])
-    parser.add_argument("--buffer-ms", type=int, choices=[80, 500], default=80,
-                        help="Host ALSA queue; default uses the unmodified 80 ms setting")
+    parser.add_argument(
+        "--buffer-ms",
+        type=int,
+        choices=[80, 500],
+        default=80,
+        help="Host ALSA queue; default uses the unmodified 80 ms setting",
+    )
     parser.add_argument("--out", type=Path, help="new evidence directory")
-    parser.add_argument("--stop-on-underrun", action="store_true",
-                        help="fail endurance after the first affected track drains")
+    parser.add_argument(
+        "--stop-on-underrun", action="store_true", help="fail endurance after the first affected track drains"
+    )
     args = parser.parse_args()
     if args.case == "compare-buffer" and args.buffer_ms != 80:
         parser.error("compare-buffer uses a fixed 80 vs 500 ms pair")
@@ -303,14 +354,24 @@ def main():
         for arm in pair:
             pin = args.case == "compare" and arm == "B"
             size = 500 if args.case == "compare-buffer" and arm == "B" else args.buffer_ms
-            item = trial(root, root / f"{i}{arm}", files, ids, seconds, pinned=pin,
-                         fail_fast=args.stop_on_underrun, buffer_ms=size)
+            item = trial(
+                root,
+                root / f"{i}{arm}",
+                files,
+                ids,
+                seconds,
+                pinned=pin,
+                fail_fast=args.stop_on_underrun,
+                buffer_ms=size,
+            )
             trials.append(item)
             for field in ("allowed", "host_sha256", "plugin_sha256"):
                 check(item[field] == trials[0][field], f"{field} changed across runs")
     passed = all(r["result"] == "PASS" for r in trials)
-    write_json(root / "summary.json", {"case": args.case, "order": order, "trials": trials,
-                                      "result": "PASS" if passed else "FAIL"})
+    write_json(
+        root / "summary.json",
+        {"case": args.case, "order": order, "trials": trials, "result": "PASS" if passed else "FAIL"},
+    )
     check(passed, "buffer exhaustion detected")
 
 

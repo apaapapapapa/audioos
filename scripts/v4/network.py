@@ -1,4 +1,5 @@
 """Apply one impairment at a time to the Host's private audio link."""
+
 import argparse
 import array
 import fcntl
@@ -62,8 +63,10 @@ class PeriodCapture(Capture):
         missed = sum(ready < BPS // 100 for ready, _ in ticks)
         minimum = min(ready for ready, _ in ticks) * 1000 / BPS
         late_ms = max(late for _, late in ticks) * 1000
-        print(f"FIFO={self.capacity} bytes, {len(ticks)} ticks at 10ms, short reads={missed}, "
-              f"minimum before read={minimum:.3f}ms, maximum tick lateness={late_ms:.3f}ms")
+        print(
+            f"FIFO={self.capacity} bytes, {len(ticks)} ticks at 10ms, short reads={missed}, "
+            f"minimum before read={minimum:.3f}ms, maximum tick lateness={late_ms:.3f}ms"
+        )
         require(missed == 0, "Insufficient PCM at a playback tick")
         require(abs(len(ticks) * 0.010 - (end - start)) <= MAX_DRIFT, "Playback clock stalled")
 
@@ -120,9 +123,11 @@ def run(condition):
                 lost = end["drops"] - before["drops"]
                 require(packets > 0 and sink.size > first, "No audio traversed the link")
                 require(lost > 0 if condition == "loss" else lost == 0, f"Unexpected drops: {lost}")
-                print(f"{condition}: {elapsed:.6f}s, {packets} sent, {lost} dropped, "
-                      f"captured {captured:.6f}s of PCM, drift={(elapsed-captured)*1000:.3f}ms, "
-                      f"peak absolute drift at 5s samples={peak*1000:.3f}ms")
+                print(
+                    f"{condition}: {elapsed:.6f}s, {packets} sent, {lost} dropped, "
+                    f"captured {captured:.6f}s of PCM, drift={(elapsed - captured) * 1000:.3f}ms, "
+                    f"peak absolute drift at 5s samples={peak * 1000:.3f}ms"
+                )
             wait_for(lambda: not api()["playing"], timeout=360)
             final = api()
             require(not final["failed"] and final["elapsedMs"] == (SECONDS + 10) * 1000, final)

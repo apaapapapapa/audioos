@@ -1,0 +1,15 @@
+# Bug-finding checks only. Style is left to the compiler flags in the build scripts.
+# Excluded: _GNU_SOURCE and linker --wrap names, the C file shared by meter.c, the signed types of
+# the ALSA and POSIX interfaces, and Annex K functions that glibc does not provide.
+Checks: >-
+  -*,
+  clang-analyzer-*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-reserved-identifier,
+  -bugprone-signed-bitwise,
+  -bugprone-suspicious-include,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
+WarningsAsErrors: "*"
+HeaderFilterRegex: "/scripts/"

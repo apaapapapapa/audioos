@@ -1,4 +1,5 @@
 """Bound the send window and ensure only acknowledged PCM advances the controller."""
+
 import json
 import select
 import socket
@@ -25,8 +26,10 @@ def position(ms):
     with urllib.request.urlopen("http://127.0.0.1:8787/api/events", timeout=2) as sse:
         event = json.loads(sse.readline().removeprefix(b"data:"))
     for snapshot in (api(), event):
-        require(snapshot["trackId"] == 1 and snapshot["playing"] and not snapshot["failed"]
-                and snapshot["elapsedMs"] == ms, snapshot)
+        require(
+            snapshot["trackId"] == 1 and snapshot["playing"] and not snapshot["failed"] and snapshot["elapsedMs"] == ms,
+            snapshot,
+        )
     print(f"Confirmed {ms}ms of PCM: both status and a new event stream report {ms}ms")
 
 

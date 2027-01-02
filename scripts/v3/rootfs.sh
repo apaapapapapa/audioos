@@ -35,7 +35,7 @@ etc=$root/etc/audioos
 echo "$release $role" > "$etc/image-id"
 cp "scripts/v3/$role.env" "$etc/$role.env"
 printf 'AUDIOOS_DEVICE=hw:%s,0\nALSA_CONFIG_PATH=/etc/audioos/alsa.conf\n' "$card" >> "$etc/$role.env"
-cat > "$etc/alsa.conf" <<EOF_ALSA
+cat > "$etc/alsa.conf" << EOF_ALSA
 pcm.$card { type null }
 pcm.hw {
     @args [ CARD DEV ]

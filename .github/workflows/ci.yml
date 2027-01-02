@@ -33,6 +33,25 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Install ALSA development files
+        run: |
+          if ! pkg-config --exists alsa; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+          fi
+      - name: Lint and check the format of Bash, GitHub Actions, Python and C
+        run: uv run --locked --group lint bash scripts/lint.sh
+
   rust:
     strategy:
       matrix:
@@ -61,7 +80,7 @@ jobs:
           python3 -B scripts/v4/position.py
 
   release:
-    needs: [web, rust]
+    needs: [web, lint, rust]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -1,4 +1,5 @@
 """Linux V4 rig. Real packaged services, stereo 48 kHz/16-bit counters and a paced ALSA FIFO."""
+
 import array
 import json
 import os
@@ -35,8 +36,19 @@ def check_lan():
 def remote(*args):
     if not NS:
         return list(args)
-    return ["sudo", "-n", "ip", "netns", "exec", NS, "setpriv", f"--reuid={os.getuid()}",
-            f"--regid={os.getgid()}", "--init-groups", *args]
+    return [
+        "sudo",
+        "-n",
+        "ip",
+        "netns",
+        "exec",
+        NS,
+        "setpriv",
+        f"--reuid={os.getuid()}",
+        f"--regid={os.getgid()}",
+        "--init-groups",
+        *args,
+    ]
 
 
 def fixture(folder, index, seconds):
@@ -55,10 +67,12 @@ def fixture(folder, index, seconds):
 
 
 def api(path="status", body=None):
-    req = urllib.request.Request("http://127.0.0.1:8787/api/" + path,
-                                 data=json.dumps(body).encode() if body is not None else None,
-                                 method="PUT" if path == "queue" else None,
-                                 headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(
+        "http://127.0.0.1:8787/api/" + path,
+        data=json.dumps(body).encode() if body is not None else None,
+        method="PUT" if path == "queue" else None,
+        headers={"Content-Type": "application/json"},
+    )
     with urllib.request.urlopen(req, timeout=6) as response:
         return json.load(response)
 
@@ -74,6 +88,7 @@ def wait_for(predicate, timeout=8):
 @contextmanager
 def service(command):
     proc = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
+    assert proc.stdout
     try:
         require(select.select([proc.stdout], [], [], 10)[0], "Service startup timeout")
         line = proc.stdout.readline().strip()
@@ -88,14 +103,28 @@ def service(command):
 
 
 def host(paths, port=8788):
-    return service(["env", "AUDIOOS_MODE=host-only", f"AUDIOOS_TARGET_ADDR={SINK}:{port}",
-                    BIN / "host-only/usr/bin/audioos-host", *paths])
+    return service(
+        [
+            "env",
+            "AUDIOOS_MODE=host-only",
+            f"AUDIOOS_TARGET_ADDR={SINK}:{port}",
+            BIN / "host-only/usr/bin/audioos-host",
+            *paths,
+        ]
+    )
 
 
 def target(capture):
-    return service(remote("env", f"ALSA_CONFIG_PATH={capture.config}", "AUDIOOS_DEVICE=hw:V4,0",
-                          f"AUDIOOS_LISTEN={SINK}:8788", "AUDIOOS_HOST_IP=192.0.2.1",
-                          BIN / "target/usr/bin/audioos-target"))
+    return service(
+        remote(
+            "env",
+            f"ALSA_CONFIG_PATH={capture.config}",
+            "AUDIOOS_DEVICE=hw:V4,0",
+            f"AUDIOOS_LISTEN={SINK}:8788",
+            "AUDIOOS_HOST_IP=192.0.2.1",
+            BIN / "target/usr/bin/audioos-target",
+        )
+    )
 
 
 class Capture:
@@ -149,7 +178,7 @@ pcm.hw {{
         expected = sum(p.stat().st_size - 44 for p in paths)
         wait_for(lambda: self.size >= offset + expected)
         time.sleep(0.3)
-        require(self.size == offset + expected, f"Unexpected length {self.size-offset} vs {expected}")
+        require(self.size == offset + expected, f"Unexpected length {self.size - offset} vs {expected}")
         with self.path.open("rb") as received:
             received.seek(offset)
             for path in paths:

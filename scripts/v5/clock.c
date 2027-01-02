@@ -30,7 +30,7 @@ static uint64_t now(void) {
 }
 
 static int wait_until(uint64_t deadline) {
-    struct timespec ts = {deadline / NS, deadline % NS};
+    struct timespec ts = { deadline / NS, deadline % NS };
     int err;
     do {
         err = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL);
@@ -49,9 +49,8 @@ static snd_pcm_sframes_t pointer(snd_pcm_ioplug_t *io) {
     return io->appl_ptr % io->buffer_size;
 }
 
-static snd_pcm_sframes_t transfer(snd_pcm_ioplug_t *io,
-        const snd_pcm_channel_area_t *areas, snd_pcm_uframes_t offset,
-        snd_pcm_uframes_t count) {
+static snd_pcm_sframes_t transfer(snd_pcm_ioplug_t *io, const snd_pcm_channel_area_t *areas,
+                                  snd_pcm_uframes_t offset, snd_pcm_uframes_t count) {
     struct sink *s = io->private_data;
     uint64_t entry = now();
     unsigned width = s->bits / 4;
@@ -66,9 +65,8 @@ static snd_pcm_sframes_t transfer(snd_pcm_ioplug_t *io,
     if (io->rate != s->rate || io->channels != 2 ||
         io->format != (s->bits == 16 ? SND_PCM_FORMAT_S16_LE : SND_PCM_FORMAT_S24_3LE) ||
         io->period_size != s->rate / 100 ||
-        (io->buffer_size != 8 * io->period_size && io->buffer_size != 50 * io->period_size) ||
-        !valid || s->samples >= MAX_SECONDS * BLOCK_HZ ||
-        s->submitted + count > (uint64_t)s->rate * s->seconds ||
+        (io->buffer_size != 8 * io->period_size && io->buffer_size != 50 * io->period_size) || !valid ||
+        s->samples >= MAX_SECONDS * BLOCK_HZ || s->submitted + count > (uint64_t)s->rate * s->seconds ||
         areas[0].first != 0 || areas[1].first != s->bits || areas[0].addr != areas[1].addr ||
         areas[0].step != width * 8 || areas[1].step != width * 8) {
         fprintf(stderr, "V5 unexpected ALSA format, period, block or length at track %u\n", s->seq);
@@ -79,7 +77,7 @@ static snd_pcm_sframes_t transfer(snd_pcm_ioplug_t *io,
     if (s->previous) s->service[s->samples++] = entry - s->previous;
     const uint8_t *p = (const uint8_t *)areas[0].addr + offset * width;
     for (unsigned i = 0; i < count; i++, p += width) {
-        uint32_t expected = s->key * 32000000U + s->submitted + i;
+        uint32_t expected = (uint64_t)s->key * 32000000U + s->submitted + i;
         if (p[0] != (uint8_t)expected || p[1] != (uint8_t)(expected >> 8) ||
             p[2] != (uint8_t)(expected >> 16) || p[3] != (uint8_t)(expected >> 24) ||
             (width == 6 && (p[4] != 0xa5 || p[5] != 0x5a))) {
@@ -100,11 +98,12 @@ static snd_pcm_sframes_t transfer(snd_pcm_ioplug_t *io,
         if (remaining < s->minimum) s->minimum = remaining;
         if (accepted >= exhausted) {
             s->shortages++;
-            fprintf(stderr, "V5 underrun track=%u frame=%" PRIu64 " stage=%s late_ns=%" PRIu64
-                    " service_ns=%" PRIu64 " compare_ns=%" PRIu64 " wait_ns=%" PRIu64 "\n",
-                    s->seq, s->submitted, entry >= exhausted ? "before-transfer" :
-                    (ready >= exhausted ? "compare" : "device-wait"), accepted - exhausted,
-                    entry - s->previous, ready - entry, accepted - ready);
+            fprintf(stderr,
+                    "V5 underrun track=%u frame=%" PRIu64 " stage=%s late_ns=%" PRIu64 " service_ns=%" PRIu64
+                    " compare_ns=%" PRIu64 " wait_ns=%" PRIu64 "\n",
+                    s->seq, s->submitted,
+                    entry >= exhausted ? "before-transfer" : (ready >= exhausted ? "compare" : "device-wait"),
+                    accepted - exhausted, entry - s->previous, ready - entry, accepted - ready);
             // An empty device cannot play future frames during the stall.
             s->stalled += accepted - exhausted;
             if (accepted - exhausted > s->late_ns) s->late_ns = accepted - exhausted;
@@ -126,11 +125,11 @@ static int drain(snd_pcm_ioplug_t *io) {
     uint64_t end = now();
     size_t bytes = sizeof(uint64_t) * s->samples;
     if (write(s->times_fd, s->service, bytes) != (ssize_t)bytes) return -EIO;
-    if (dprintf(s->log_fd, "%u %u %u %u %" PRIu64 " %" PRIu64 " %" PRIu64
-                " %" PRIu64 " %" PRIu64 " %" PRIu64 " %u %u\n",
-                s->seq, s->key, io->rate, s->bits, s->submitted, s->start, end,
-                s->minimum, s->shortages, s->late_ns, s->samples,
-                (unsigned)(io->buffer_size * 1000 / io->rate)) < 0) return -EIO;
+    if (dprintf(s->log_fd,
+                "%u %u %u %u %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %u %u\n",
+                s->seq, s->key, io->rate, s->bits, s->submitted, s->start, end, s->minimum, s->shortages,
+                s->late_ns, s->samples, (unsigned)(io->buffer_size * 1000 / io->rate)) < 0)
+        return -EIO;
     s->drained = 1;
     return 0;
 }
@@ -141,8 +140,7 @@ static int release(snd_pcm_ioplug_t *io) {
 }
 
 static const snd_pcm_ioplug_callback_t callbacks = {
-    .start = noop, .stop = noop, .pointer = pointer, .transfer = transfer,
-    .drain = drain, .close = release
+    .start = noop, .stop = noop, .pointer = pointer, .transfer = transfer, .drain = drain, .close = release
 };
 
 static int descriptor(const char *name) {
@@ -163,7 +161,11 @@ SND_PCM_PLUGIN_DEFINE_FUNC(audioosv5) {
     if (read(plan, row, sizeof(row)) != sizeof(row)) return -EIO;
     struct sink *s = calloc(1, sizeof(*s));
     if (!s) return -ENOMEM;
-    s->seq = row[0]; s->key = row[1]; s->rate = row[2]; s->bits = row[3]; s->seconds = row[4];
+    s->seq = row[0];
+    s->key = row[1];
+    s->rate = row[2];
+    s->bits = row[3];
+    s->seconds = row[4];
     if (s->key == 0 || s->key > 8 || !s->seconds || s->seconds > MAX_SECONDS ||
         !(((s->rate == 44100 || s->rate == 48000) && s->bits == 16) ||
           ((s->rate == 96000 || s->rate == 192000) && s->bits == 24))) {
@@ -179,26 +181,33 @@ SND_PCM_PLUGIN_DEFINE_FUNC(audioosv5) {
     s->io.private_data = s;
     s->io.poll_fd = -1;
     int err = snd_pcm_ioplug_create(&s->io, name, stream, mode);
-    if (err < 0) { free(s); return err; }
+    if (err < 0) {
+        free(s);
+        return err;
+    }
     unsigned period = s->rate / 100 * (s->bits / 4);
-    const unsigned exact[] = {
-        [SND_PCM_IOPLUG_HW_ACCESS] = SND_PCM_ACCESS_RW_INTERLEAVED,
-        [SND_PCM_IOPLUG_HW_FORMAT] = s->bits == 16 ? SND_PCM_FORMAT_S16_LE : SND_PCM_FORMAT_S24_3LE,
-        [SND_PCM_IOPLUG_HW_CHANNELS] = 2,
-        [SND_PCM_IOPLUG_HW_RATE] = s->rate,
-        [SND_PCM_IOPLUG_HW_PERIOD_BYTES] = period
-    };
+    const unsigned exact[] = { [SND_PCM_IOPLUG_HW_ACCESS] = SND_PCM_ACCESS_RW_INTERLEAVED,
+                               [SND_PCM_IOPLUG_HW_FORMAT] =
+                                   s->bits == 16 ? SND_PCM_FORMAT_S16_LE : SND_PCM_FORMAT_S24_3LE,
+                               [SND_PCM_IOPLUG_HW_CHANNELS] = 2,
+                               [SND_PCM_IOPLUG_HW_RATE] = s->rate,
+                               [SND_PCM_IOPLUG_HW_PERIOD_BYTES] = period };
     for (unsigned i = 0; i < sizeof(exact) / sizeof(exact[0]); i++) {
         err = snd_pcm_ioplug_set_param_list(&s->io, i, 1, &exact[i]);
-        if (err < 0) { snd_pcm_ioplug_delete(&s->io); return err; }
+        if (err < 0) {
+            snd_pcm_ioplug_delete(&s->io);
+            return err;
+        }
     }
     // Expose both sizes for every run. Only the Host chooses between them.
-    const unsigned periods[] = {8, 50};
-    const unsigned sizes[] = {period * 8, period * 50};
+    const unsigned periods[] = { 8, 50 };
+    const unsigned sizes[] = { period * 8, period * 50 };
     err = snd_pcm_ioplug_set_param_list(&s->io, SND_PCM_IOPLUG_HW_PERIODS, 2, periods);
-    if (err >= 0)
-        err = snd_pcm_ioplug_set_param_list(&s->io, SND_PCM_IOPLUG_HW_BUFFER_BYTES, 2, sizes);
-    if (err < 0) { snd_pcm_ioplug_delete(&s->io); return err; }
+    if (err >= 0) err = snd_pcm_ioplug_set_param_list(&s->io, SND_PCM_IOPLUG_HW_BUFFER_BYTES, 2, sizes);
+    if (err < 0) {
+        snd_pcm_ioplug_delete(&s->io);
+        return err;
+    }
     *pcmp = s->io.pcm;
     return 0;
 }

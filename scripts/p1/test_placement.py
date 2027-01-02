@@ -1,4 +1,5 @@
 """No root, hardware or write to real procfs required."""
+
 import json
 import os
 from pathlib import Path
@@ -18,14 +19,31 @@ class PlacementTests(unittest.TestCase):
         pairs = []
         for arm in arms:
             fixed = arm == "affinity"
-            pairs.append(dict(arm=arm, worker=[4] if fixed else [0, 4], allowed=[0, 4],
-                              pin=4 if fixed else None, placement=dict(migrations=0 if fixed else 3),
-                              host_sha256="h", plugin_sha256="p", wav_sha256=["w"], max_pcm_bytes=4,
-                              keys=[1], seconds=1, frames=1, windows=[], service_p999_ns=1,
-                              service_max_ns=1, min_buffer_ns=1, peak_rss_kib=1,
-                              prepare=dict(cpu_ns=1), play=dict(cpu_ns=1)))
+            pairs.append(
+                dict(
+                    arm=arm,
+                    worker=[4] if fixed else [0, 4],
+                    allowed=[0, 4],
+                    pin=4 if fixed else None,
+                    placement=dict(migrations=0 if fixed else 3),
+                    host_sha256="h",
+                    plugin_sha256="p",
+                    wav_sha256=["w"],
+                    max_pcm_bytes=4,
+                    keys=[1],
+                    seconds=1,
+                    frames=1,
+                    windows=[],
+                    service_p999_ns=1,
+                    service_max_ns=1,
+                    min_buffer_ns=1,
+                    peak_rss_kib=1,
+                    prepare=dict(cpu_ns=1),
+                    play=dict(cpu_ns=1),
+                )
+            )
         result = differences("affinity", pairs)
-        self.assertEqual([p["worker_migrations"] for p in result["pairs"]], [-3]*3)
+        self.assertEqual([p["worker_migrations"] for p in result["pairs"]], [-3] * 3)
         del pairs[-1]["placement"]["migrations"]
         self.assertNotIn("worker_migrations", differences("affinity", pairs)["median"])
         pairs[0]["worker"] = [0, 4]
@@ -36,7 +54,7 @@ class PlacementTests(unittest.TestCase):
         raw = " CPU0 CPU3\n 40: 7 10 MSI xhci_hcd\n LOC: 80 90 local\n"
         start = placement.interrupts(raw)
         end = placement.interrupts(raw.replace("7 10", "7 12"))
-        self.assertEqual(placement.cpu_delta(start, end), {"0":0, "3":2})
+        self.assertEqual(placement.cpu_delta(start, end), {"0": 0, "3": 2})
         with self.assertRaises(ValueError):
             placement.cpu_delta(end, start)
         with self.assertRaises(ValueError):
@@ -46,7 +64,7 @@ class PlacementTests(unittest.TestCase):
         result = placement.delta(sample, sample)
         self.assertIn("interrupts", result["unavailable"])
         self.assertNotIn("interrupts", result)
-        self.assertEqual(result["softirqs"], {"0":0, "3":0})
+        self.assertEqual(result["softirqs"], {"0": 0, "3": 0})
 
 
 class IrqTests(unittest.TestCase):
@@ -54,34 +72,42 @@ class IrqTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
-        for key, val in [("SYS", root/"sys"), ("PROC", root/"proc"), ("STATE", root/"state")]:
+        for key, val in [("SYS", root / "sys"), ("PROC", root / "proc"), ("STATE", root / "state")]:
             swap = patch.object(irq, key, val)
             swap.start()
             self.addCleanup(swap.stop)
-        for mock in [patch.object(irq, "emit"), patch.object(irq.platform, "release", return_value="linux"),
-                     patch.object(os, "sched_getaffinity", return_value={0, 1, 2, 3})]:
+        for mock in [
+            patch.object(irq, "emit"),
+            patch.object(irq.platform, "release", return_value="linux"),
+            patch.object(os, "sched_getaffinity", return_value={0, 1, 2, 3}),
+        ]:
             mock.start()
             self.addCleanup(mock.stop)
-        self.pci = irq.SYS/"bus/pci/devices/0000:03:00.0"
-        self.req = irq.PROC/"irq/42/smp_affinity_list"
+        self.pci = irq.SYS / "bus/pci/devices/0000:03:00.0"
+        self.req = irq.PROC / "irq/42/smp_affinity_list"
         self.eff = self.req.with_name("effective_affinity_list")
-        self.actions = irq.SYS/"kernel/irq/42/actions"
-        self.vector = self.pci/"msi_irqs/42"
-        for path, value in [(self.vector, "msix"), (self.actions, "xhci_hcd"),
-                            (self.req, "0-3"), (self.eff, "2"), (irq.PROC/"sys/kernel/random/boot_id", "a"),
-                            (irq.SYS/"devices/system/cpu/online", "0-3"),
-                            (irq.SYS/"devices/system/cpu/cpu2/topology/thread_siblings_list", "2-3"),
-                            (irq.PROC/"interrupts", "CPU0 CPU1 CPU2 CPU3\n42: 0 0 22 0 MSI xhci_hcd")]:
+        self.actions = irq.SYS / "kernel/irq/42/actions"
+        self.vector = self.pci / "msi_irqs/42"
+        for path, value in [
+            (self.vector, "msix"),
+            (self.actions, "xhci_hcd"),
+            (self.req, "0-3"),
+            (self.eff, "2"),
+            (irq.PROC / "sys/kernel/random/boot_id", "a"),
+            (irq.SYS / "devices/system/cpu/online", "0-3"),
+            (irq.SYS / "devices/system/cpu/cpu2/topology/thread_siblings_list", "2-3"),
+            (irq.PROC / "interrupts", "CPU0 CPU1 CPU2 CPU3\n42: 0 0 22 0 MSI xhci_hcd"),
+        ]:
             path.parent.mkdir(exist_ok=True, parents=True)
             path.write_text(value)
-        (self.pci/"xhci_hcd").mkdir()
-        (self.pci/"driver").symlink_to(self.pci/"xhci_hcd")
-        device = self.pci/"usb1/1-7/1-7:1.0"
+        (self.pci / "xhci_hcd").mkdir()
+        (self.pci / "driver").symlink_to(self.pci / "xhci_hcd")
+        device = self.pci / "usb1/1-7/1-7:1.0"
         device.mkdir(parents=True)
-        card = irq.SYS/"class/sound/card3"
+        card = irq.SYS / "class/sound/card3"
         card.mkdir(parents=True)
-        (card/"id").write_text("USB")
-        (card/"device").symlink_to(device)
+        (card / "id").write_text("USB")
+        (card / "device").symlink_to(device)
         self.record = irq.plan(3, 42, 2, 1)
 
     def emulate(self, number, mask):
@@ -103,7 +129,7 @@ class IrqTests(unittest.TestCase):
                 if interrupt:
                     stop = iter([False, False, True, True, True])
                     with self.assertRaises(InterruptedError):
-                        irq.hold(self.record, 60, lambda: next(stop))
+                        irq.hold(self.record, 60, lambda stop=stop: next(stop))
                 else:
                     irq.hold(self.record, 0, lambda: False)
                 self.assertEqual([c.args[1] for c in write.call_args_list], ["1", "0-3"])
@@ -112,9 +138,11 @@ class IrqTests(unittest.TestCase):
 
     def test_only_count_deliveries_on_effective_cpu(self):
         counts = [{"CPU1": 3, "CPU2": 2}, {"CPU1": 5, "CPU2": 3}]
-        with patch.object(irq, "write_mask", side_effect=self.emulate), \
-                patch.object(irq, "counts", side_effect=counts), \
-                self.assertRaisesRegex(RuntimeError, "outside the effective"):
+        with (
+            patch.object(irq, "write_mask", side_effect=self.emulate),
+            patch.object(irq, "counts", side_effect=counts),
+            self.assertRaisesRegex(RuntimeError, "outside the effective"),
+        ):
             irq.hold(self.record, 0, lambda: False)
         self.assertEqual(irq.masks(42), ("0-3", "2"))
 
@@ -149,7 +177,7 @@ class IrqTests(unittest.TestCase):
             irq.restore()
         self.assertTrue(irq.STATE.exists())
         self.req.write_text("1")
-        (irq.PROC/"sys/kernel/random/boot_id").write_text("b")
+        (irq.PROC / "sys/kernel/random/boot_id").write_text("b")
         with self.assertRaisesRegex(RuntimeError, "identity"):
             irq.restore()
         self.assertEqual(self.req.read_text(), "1")
@@ -158,9 +186,11 @@ class IrqTests(unittest.TestCase):
         for args in [(3, 42, 2, 3), (3, 42, 2, 2), (3, 43, 2, 0), (3, 42, 2, 9)]:
             with self.assertRaises(RuntimeError):
                 irq.plan(*args)
-        with patch.object(irq, "balance_running", return_value=True):
-            with self.assertRaisesRegex(RuntimeError, "irqbalance"):
-                irq.hold(irq.plan(3, 42, 2, 1), 0, lambda: False)
+        with (
+            patch.object(irq, "balance_running", return_value=True),
+            self.assertRaisesRegex(RuntimeError, "irqbalance"),
+        ):
+            irq.hold(irq.plan(3, 42, 2, 1), 0, lambda: False)
         self.actions.write_text("xhci_hcd,other")
         with self.assertRaises(RuntimeError):
             irq.plan(3, 42, 2, 0)

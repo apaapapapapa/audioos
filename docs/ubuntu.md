@@ -76,20 +76,21 @@ pnpm build
 - Rust は既存の rustup を優先し、不足時は Ubuntu の rustup パッケージを使います。[rust-toolchain.toml](../rust-toolchain.toml) のチャンネル、プロファイル、コンポーネントを読み、Cargo は `--locked` で依存を取得します。指定は stable で、Rust のパッチ版は固定されていません。
 - Node.js は [.node-version](../.node-version) と一致する既存環境を優先します。必要なら fnm で取得します。fnm がない場合だけ [versions.env](../scripts/versions.env) の指定版を Cargo でプロジェクト内に導入するため、初回はビルドに時間がかかります。
 - pnpm は [package.json](../package.json) の指定版を使います。不足時は npm で `.audioos/` 以下に導入します。フロントエンドは `pnpm install --frozen-lockfile` で準備します。
-- Python の依存はブラウザ試験用の Playwright だけです。[pyproject.toml](../pyproject.toml) と [uv.lock](../uv.lock) で固定し、`--browser` を付けたときに uv で `.venv/` に導入します。uv がないか指定版と異なる場合は、公式インストーラーで `.audioos/` 以下に導入します。ほかのスクリプトは標準ライブラリだけを使います。
+- Python の依存はブラウザ試験用の Playwright と、静的解析・整形のツールだけです。[pyproject.toml](../pyproject.toml) と [uv.lock](../uv.lock) で固定し、`--browser` または `--lint` を付けたときに uv で `.venv/` に導入します。uv がないか指定版と異なる場合は、公式インストーラーで `.audioos/` 以下に導入します。ほかのスクリプトは標準ライブラリだけを使います。
 
 ログイン設定やグローバル npm、システム Python は書き換えません。新しい端末ではリポジトリ直下で `source .audioos/env.sh` を実行します。ディレクトリの移動、ツールの指定変更、依存の更新後は、必要なオプションを付けて `dev` を再実行します。環境ファイルには最後に選んだ構成が反映されます。試験用の固定バイナリは再ビルドしても変わりません。開発中の変更の確認には [ソースから行う試験](../README.md#テストとビルド)を使います。
 
 ### 必要な機能だけを追加する
 
 ```bash
-bash scripts/ubuntu.sh dev --vm --browser --network
+bash scripts/ubuntu.sh dev --vm --browser --network --lint
 source .audioos/env.sh
 ```
 
 - `--vm` は V2 / V3 の AArch64 ターゲット、クロスコンパイラ、QEMU、Buildroot 用の依存を追加します。空白のないパスを使用してください。イメージの作成や起動は別途 [V2](d100-validation.md#v2-qemu)・[V3](d100-validation.md#v3-buildroot) の手順で行います。
 - `--browser` は [V6 の CI](../.github/workflows/v6.yml) と同じ [uv.lock](../uv.lock) の Playwright を `.venv/` に導入します。`V4_CHROMIUM` または既存の Google Chrome があれば使い、なければ Playwright の管理機能で Chromium と必要な APT 依存を準備します。起動も確認します。
 - `--network` は V4 の音源共有切断試験用に SSHFS と SFTP サーバー部品を追加します。ネットワーク設定は変えません。実際の [V4](d100-validation.md#v4-lan) の隔離試験にはネットワーク名前空間、非対話の sudo、音源切断試験には FUSE も必要です。セットアップは sudo 設定を変更しません。
+- `--lint` は Python・Bash・C・GitHub Actions の静的解析と整形のツールを `.venv/` に導入します。`bash scripts/lint.sh` で確認し、`bash scripts/lint.sh --fix` で整形します。
 
 ## うまくいかないとき
 

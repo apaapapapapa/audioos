@@ -1,4 +1,5 @@
 """Interrupt real playback at its output or at a read-only network mount."""
+
 import argparse
 import json
 import os
@@ -19,8 +20,10 @@ QUEUE = {"index": 0, "tracks": [{"id": 1, "durationMs": 1}]}
 
 def serve(directory):
     # Single read-only SFTP session on a private veth. No sshd, credentials or external listener.
-    require(os.geteuid() != 0 and not subprocess.check_output(["ip", "route", "show", "default"]),
-            "Run the fixture only inside the isolated Target namespace")
+    require(
+        os.geteuid() != 0 and not subprocess.check_output(["ip", "route", "show", "default"]),
+        "Run the fixture only inside the isolated Target namespace",
+    )
     with socket.create_server(("192.0.2.2", PORT)) as listener:
         print("AudioOS test source ready", flush=True)
         conn, peer = listener.accept()

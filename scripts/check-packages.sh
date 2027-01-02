@@ -14,7 +14,9 @@ if grep -q '^audioos-target ' <<< "$host_tree"; then
 fi
 
 engine_tree=$(runtime_tree audioos-playback-engine)
-[[ "$engine_tree" != *$'\n'* ]] || { echo "The engine must stay device-independent" >&2; exit 1; }
+[[ "$engine_tree" != *$'\n'* ]] || {
+  echo "The engine must stay device-independent" >&2; exit 1
+}
 
 # Only the PCM library and its ALSA dependencies belong on the Target.
 target_tree=$(runtime_tree audioos-target)
@@ -24,10 +26,11 @@ if grep -Ev '^(audioos-target|audioos-audio-output|alsa|alsa-sys|libc|bitflags|c
 fi
 
 work=$(mktemp -d)
+# shellcheck disable=SC2329 # Called by the trap.
 cleanup() {
   if [[ -n ${receiver_pid:-} ]]; then
-    kill "$receiver_pid" 2>/dev/null || true
-    wait "$receiver_pid" 2>/dev/null || true
+    kill "$receiver_pid" 2> /dev/null || true
+    wait "$receiver_pid" 2> /dev/null || true
   fi
   rm -rf -- "$work"
 }
@@ -53,6 +56,7 @@ if grep -q libasound <<< "$deps"; then
   echo "Host-only build must not depend on ALSA" >&2
   exit 1
 fi
+# shellcheck disable=SC2046 # Separate compiler arguments.
 cc -std=c11 -O2 -Wall -Wextra -Werror -fPIC -DPIC -DAUDIOOS_TEST_GAPLESS -shared \
   scripts/v5/clock.c $(pkg-config --cflags --libs alsa) -o "$work/libasound_module_pcm_audioosv5.so"
 python3 scripts/check-playback.py "$work/host/usr/bin/audioos-host" \
@@ -78,7 +82,7 @@ python3 -B scripts/p1/test_p1.py "$work/io.zip" "$work/smoke.zip" "$work/pair.zi
 
 env -u AUDIOOS_DEVICE -u AUDIOOS_LISTEN "$work/target/usr/bin/audioos-target" > "$work/receiver.log" &
 receiver_pid=$!
-for attempt in {1..50}; do
+for _ in {1..50}; do
   kill -0 "$receiver_pid" || exit 1
   if [[ -s "$work/receiver.log" ]]; then
     "$work/host/usr/bin/audioos-host" --probe-target

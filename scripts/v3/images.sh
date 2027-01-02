@@ -4,8 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 source scripts/versions.env
 case "${1:-}" in
-  baseline|candidate) release=$1 ;;
-  *) echo "Usage: $0 baseline|candidate [Buildroot base directory]" >&2; exit 2 ;;
+  baseline | candidate) release=$1 ;;
+  *)
+    echo "Usage: $0 baseline|candidate [Buildroot base directory]" >&2; exit 2
+    ;;
 esac
 out=$PWD/target/v3
 base=${2:-$out/base}
@@ -20,7 +22,7 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/sysroot" "$work/fixtures"
 while read -r digest path; do
   case "${path##*/}" in
-    libasound2-dev_*_arm64.deb|libasound2t64_*_arm64.deb) ;;
+    libasound2-dev_*_arm64.deb | libasound2t64_*_arm64.deb) ;;
     *) continue ;;
   esac
   curl -fsSL --retry 2 --connect-timeout 15 --max-time 300 "https://deb.debian.org/debian/$path" -o "$work/alsa.deb" ||
@@ -35,7 +37,7 @@ export PKG_CONFIG_SYSROOT_DIR_aarch64_unknown_linux_gnu=$work/sysroot
 export PKG_CONFIG_LIBDIR_aarch64_unknown_linux_gnu=$work/sysroot/usr/lib/aarch64-linux-gnu/pkgconfig
 export PKG_CONFIG_PATH_aarch64_unknown_linux_gnu=$PKG_CONFIG_LIBDIR_aarch64_unknown_linux_gnu
 cargo build --locked --release --target "$triple" -p audioos-audio-output --example v3-check --no-default-features
-python3 - "$work/fixtures" <<'PY'
+python3 - "$work/fixtures" << 'PY'
 import runpy
 import sys
 from pathlib import Path

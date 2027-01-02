@@ -47,7 +47,7 @@ jobs:
       - name: Test the standalone kit and evidence export without a checkout
         run: |
           tmp=$(mktemp -d)
-          cp -r kit/. "$tmp/"
+          cp -R kit/. "$tmp/"
           cd "$tmp"
           chmod -x target/v5/host/usr/bin/audioos-host
           python3 run-v5.py --smoke

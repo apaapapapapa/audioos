@@ -13,7 +13,7 @@ def trials(case, smoke, reverse):
     if case == "smoke":
         return ["album", "pure", "long", "short", "prefetch"]
     first, second = ("long", "short") if case == "reuse" else ("album", case)
-    order = ("AA",)*5 if case == "baseline" else ORDER
+    order: tuple[str, ...] = ("AA",) * 5 if case == "baseline" else ORDER
     if smoke:
         order = order[:1]
     return [first if c == "A" else second for pair in order for c in (pair[::-1] if reverse else pair)]
@@ -24,15 +24,15 @@ def playlist(arm, smoke, io_seconds=None):
     sec = io_seconds or (1 if smoke else 15)
     if arm in ("long", "short"):
         # Keys 1 and 5 are two different counter signals at 44.1 kHz/16 bit.
-        files = [1, 5]*12
+        files = [1, 5] * 12
         ids = list(range(1, 25))
-        tail = ids*4 if arm == "long" else [k for i in ids[::2] for k in [i, i+1]*4]
+        tail = ids * 4 if arm == "long" else [k for i in ids[::2] for k in [i, i + 1] * 4]
         queue = ids + tail
-        windows = [i for i in range(25, 121) if (i-25) % 8 >= 2]
+        windows = [i for i in range(25, 121) if (i - 25) % 8 >= 2]
         if smoke:
-            files = [1, 5]*2
+            files = [1, 5] * 2
             prefix = [1, 2, 3, 4]
-            queue = prefix + (prefix*2 if arm == "long" else [1, 2]*2 + [3, 4]*2)
+            queue = prefix + (prefix * 2 if arm == "long" else [1, 2] * 2 + [3, 4] * 2)
     else:
         files = [1, 2, 3, 4]
         queue = files * (1 if smoke or io_seconds else 30)

@@ -46,7 +46,8 @@ jobs:
         run: python3 -B scripts/v6/capacity.py
       - name: Test the three sources with the packaged Host and Target on loopback
         run: |
-          export V4_CHROMIUM="$(command -v google-chrome)"
+          V4_CHROMIUM=$(command -v google-chrome)
+          export V4_CHROMIUM
           uv run --locked python3 -B scripts/v6/controls.py
 
   timed:

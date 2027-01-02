@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/v6.yml"
+      - "scripts/versions.env"
       - "scripts/v6/**"
       - "web/src/**"
       - "host-os/runtime/src/**"
@@ -33,7 +34,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config python3-venv
           python3 -m venv target/v4/venv
-          target/v4/venv/bin/python3 -m pip install playwright==1.62.0
+          source scripts/versions.env
+          target/v4/venv/bin/python3 -m pip install "playwright==$PLAYWRIGHT_VERSION"
           command -v google-chrome
           bash scripts/v4/build.sh
           pnpm install --frozen-lockfile

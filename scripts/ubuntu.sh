@@ -61,9 +61,10 @@ fi
 packages=(python3 libasound2t64)
 if (( control )); then packages+=(build-essential); fi
 if [[ $mode == dev ]]; then
-  for file in Cargo.lock rust-toolchain.toml .node-version package.json pnpm-lock.yaml; do
+  for file in Cargo.lock rust-toolchain.toml .node-version package.json pnpm-lock.yaml scripts/versions.env; do
     [[ -f $file ]] || fail "リポジトリの $file が必要です。"
   done
+  source scripts/versions.env
   packages+=(git curl ca-certificates build-essential pkg-config libasound2-dev alsa-utils
              binutils libssl-dev iproute2 systemd xz-utils unzip)
   if ! command -v rustup >/dev/null; then
@@ -79,11 +80,7 @@ if [[ $mode == dev ]]; then
                qemu-system-arm gcc-aarch64-linux-gnu libc6-dev-arm64-cross)
   fi
   if (( network )); then packages+=(sshfs openssh-sftp-server); fi
-  if (( browser )); then
-    packages+=(python3-venv)
-    pw=$(sed -nE 's/^.*pip install playwright==([0-9.]+)[[:space:]]*$/\1/p' .github/workflows/v6.yml)
-    [[ $pw =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'V6 の Playwright バージョンを確認してください。'
-  fi
+  if (( browser )); then packages+=(python3-venv); fi
 fi
 
 missing=()
@@ -101,7 +98,7 @@ if (( dry )); then
     grep '"packageManager"' package.json
     echo "pnpm  必要ならローカル npm 経由 / pnpm install --frozen-lockfile"
     if (( vm )); then echo "rustup target add aarch64-unknown-linux-gnu"; fi
-    if (( browser )); then echo "venv + Playwright $pw (Chrome がなければ Chromium と APT 依存も準備)"; fi
+    if (( browser )); then echo "venv + Playwright $PLAYWRIGHT_VERSION (Chrome がなければ Chromium と APT 依存も準備)"; fi
   else
     echo "SHA-256 + python3 $kit/start.py check"
   fi
@@ -151,7 +148,7 @@ cargo fetch --locked
 
 if [[ $(node -v 2>/dev/null || :) != "v$node_pin" ]] || ! command -v npm >/dev/null; then
   if ! command -v fnm >/dev/null; then
-    cargo install --locked --root "$local_dir/tools" --version '=1.39.0' fnm
+    cargo install --locked --root "$local_dir/tools" --version "=$FNM_VERSION" fnm
   fi
   export FNM_DIR="$local_dir/fnm"
   fnm install "$node_pin"
@@ -177,7 +174,7 @@ chrome=
 if (( browser )); then
   venv=$local_dir/browser
   /usr/bin/python3 -m venv "$venv"
-  "$venv/bin/python3" -m pip install "playwright==$pw"
+  "$venv/bin/python3" -m pip install "playwright==$PLAYWRIGHT_VERSION"
   chrome=${V4_CHROMIUM:-$(command -v google-chrome || :)}
   if [[ -z $chrome ]]; then
     if ! "$venv/bin/python3" -c 'from playwright.sync_api import sync_playwright

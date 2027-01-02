@@ -7,6 +7,8 @@ on:
     paths:
       - ".github/workflows/v3.yml"
       - "scripts/v3/**"
+      - "scripts/v2/packages.sha256"
+      - "scripts/versions.env"
 
 permissions:
   contents: read

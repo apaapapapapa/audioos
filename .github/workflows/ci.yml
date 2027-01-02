@@ -22,6 +22,8 @@ jobs:
           package-manager-cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - run: pnpm install --frozen-lockfile
+      - name: Check that versions are defined only in scripts/versions.env
+        run: python3 -B scripts/test_update_versions.py
       - run: pnpm check
       - run: pnpm test
       - run: pnpm build

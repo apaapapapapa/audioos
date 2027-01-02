@@ -1,11 +1,15 @@
 """Verify saved A, candidate B and rollback to the very same A in six cold boots."""
 import hashlib
+import re
 import subprocess
 import time
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parents[2] / "target/v3"
 FILES = ("Image", "host.ext4", "target.ext4", "linux.config", "buildroot.config")
+# Terminal control sequences that systemd and agetty write to the console: a string
+# ended by ST or BEL (DCS, OSC), a CSI sequence, or a single character such as ESC 7.
+ESCAPES = re.compile(r"\x1b(?:[P\]][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-?]*[ -/]*[@-~]|[0-9=>@-Z\\^_])")
 PCM = ("44100 S16_LE", "48000 S16_LE", "96000 S24_3LE", "192000 S24_3LE", "192000 S32_LE")
 
 
@@ -31,9 +35,11 @@ def check_serial(serial, release, role):
         f"V3_PASS {release} {role}",
         f"V3_SERVICE {role} active restarts=0",
     ]
-    # The serial getty can print its prompt without a newline just before
-    # a service marker. Strip only that literal prefix, then compare exactly.
-    lines = (line.strip().removeprefix("audioos-v3 login: ") for line in serial.splitlines())
+    # The serial getty can print its prompt and control sequences without a newline just
+    # before a service marker. Drop the sequences, strip only that literal prompt, then
+    # compare exactly.
+    lines = (line.strip().removeprefix("audioos-v3 login: ")
+             for line in ESCAPES.sub("", serial).splitlines())
     observed = [line for line in lines if line.startswith("V3_")]
     if observed != required or "Kernel panic" in serial:
         raise ValueError(f"Wrong boot, playback or service state for {release}/{role}: {observed}")

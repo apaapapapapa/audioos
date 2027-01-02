@@ -136,16 +136,14 @@ python3 scripts/v3/run.py
 
 ### 再現手順
 
-Ubuntu 24.04、[開発環境](../README.md#開発環境)の Rust・Node.js・pnpm、Chrome または Chromium を使う。Linux のネットワーク名前空間、veth、netem と FUSE が必要。使い捨ての試験環境で、`sudo -n` が使える一般ユーザーとして実行する。ループバックの 8787 と 8788 は空けておく。
+Ubuntu 24.04、[開発環境](../README.md#開発環境)の Rust・Node.js・pnpm、[pyproject.toml](../pyproject.toml) で指定した版の [uv](https://docs.astral.sh/uv/getting-started/installation/)、Chrome または Chromium を使う。Linux のネットワーク名前空間、veth、netem と FUSE が必要。使い捨ての試験環境で、`sudo -n` が使える一般ユーザーとして実行する。ループバックの 8787 と 8788 は空けておく。
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y iproute2 libasound2-dev pkg-config python3-venv sshfs openssh-sftp-server
+sudo apt-get install -y iproute2 libasound2-dev pkg-config sshfs openssh-sftp-server
 test -c /dev/fuse || sudo modprobe fuse
-python3 -m venv target/v4/venv
-source target/v4/venv/bin/activate
-source scripts/versions.env
-python3 -m pip install "playwright==$PLAYWRIGHT_VERSION"
+uv sync --locked
+source .venv/bin/activate
 export V4_CHROMIUM="$(command -v google-chrome || command -v chromium)"
 bash scripts/v4/build.sh
 pnpm install --frozen-lockfile

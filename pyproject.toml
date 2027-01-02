@@ -1,0 +1,13 @@
+[project]
+name = "audioos-tests"
+version = "0.0.0"
+description = "Browser tests for V4 and V6. Every other script uses only the standard library."
+requires-python = ">=3.12"
+
+[dependency-groups]
+dev = ["playwright==1.62.0"]
+
+[tool.uv]
+package = false
+python-preference = "only-system"
+required-version = "==0.14.0"

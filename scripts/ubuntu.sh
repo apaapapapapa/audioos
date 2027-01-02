@@ -11,7 +11,7 @@ bash scripts/ubuntu.sh dev [--vm] [--browser] [--network] [--dry-run]
   --control  Host を通さない対照試験用の C コンパイラを追加
   dev        Rust、Node.js、pnpm とプロジェクト依存を準備
   --vm       V2 / V3 の QEMU・Buildroot と ARM64 ターゲットを追加
-  --browser  V4 / V6 の Playwright を専用 venv に追加
+  --browser  V4 / V6 の Playwright を uv で .venv に追加
   --network  V4 の音源切断試験用に SSHFS と SFTP を追加
   --dry-run  予定を表示。インストール、ネットワーク接続、ファイル作成なし
 HELP
@@ -61,7 +61,7 @@ fi
 packages=(python3 libasound2t64)
 if (( control )); then packages+=(build-essential); fi
 if [[ $mode == dev ]]; then
-  for file in Cargo.lock rust-toolchain.toml .node-version package.json pnpm-lock.yaml scripts/versions.env; do
+  for file in Cargo.lock rust-toolchain.toml .node-version package.json pnpm-lock.yaml pyproject.toml uv.lock scripts/versions.env; do
     [[ -f $file ]] || fail "リポジトリの $file が必要です。"
   done
   source scripts/versions.env
@@ -80,7 +80,6 @@ if [[ $mode == dev ]]; then
                qemu-system-arm gcc-aarch64-linux-gnu libc6-dev-arm64-cross)
   fi
   if (( network )); then packages+=(sshfs openssh-sftp-server); fi
-  if (( browser )); then packages+=(python3-venv); fi
 fi
 
 missing=()
@@ -98,7 +97,7 @@ if (( dry )); then
     grep '"packageManager"' package.json
     echo "pnpm  必要ならローカル npm 経由 / pnpm install --frozen-lockfile"
     if (( vm )); then echo "rustup target add aarch64-unknown-linux-gnu"; fi
-    if (( browser )); then echo "venv + Playwright $PLAYWRIGHT_VERSION (Chrome がなければ Chromium と APT 依存も準備)"; fi
+    if (( browser )); then grep -E 'playwright|required-version' pyproject.toml; echo "uv  必要なら公式インストーラー経由 / uv sync --locked (Chrome がなければ Chromium と APT 依存も準備)"; fi
   else
     echo "SHA-256 + python3 $kit/start.py check"
   fi
@@ -125,12 +124,15 @@ p = pathlib.Path
 toolchain = tomllib.loads(p("rust-toolchain.toml").read_text())["toolchain"]
 node = p(".node-version").read_text().strip().removeprefix("v")
 pm = json.loads(p("package.json").read_text())["packageManager"]
+uv = tomllib.loads(p("pyproject.toml").read_text())["tool"]["uv"]["required-version"]
 if not re.fullmatch(r"\d+\.\d+\.\d+", node) or not re.fullmatch(r"pnpm@\d+\.\d+\.\d+", pm):
     raise SystemExit("Check .node-version and packageManager in package.json")
-print(node, pm[5:], toolchain["channel"], toolchain.get("profile", "minimal"), *toolchain.get("components", []))
+if not re.fullmatch(r"==\d+\.\d+\.\d+", uv):
+    raise SystemExit("Check required-version in pyproject.toml")
+print(node, pm[5:], uv[2:], toolchain["channel"], toolchain.get("profile", "minimal"), *toolchain.get("components", []))
 PY
 )
-read -r node_pin pnpm_pin channel profile components <<< "$pins"
+read -r node_pin pnpm_pin uv_pin channel profile components <<< "$pins"
 export RUSTUP_TOOLCHAIN="$channel"
 if ! rustup run "$channel" rustc --version >/dev/null 2>&1; then
   rustup toolchain install "$channel" --profile "$profile" --no-self-update
@@ -172,9 +174,15 @@ pnpm install --frozen-lockfile
 env_path="$rust_bin:$pnpm_bin:$node_bin:$local_bin:$(dirname "$(command -v rustup)")"
 chrome=
 if (( browser )); then
-  venv=$local_dir/browser
-  /usr/bin/python3 -m venv "$venv"
-  "$venv/bin/python3" -m pip install "playwright==$PLAYWRIGHT_VERSION"
+  venv=$root/.venv
+  uv_version() { uv --version 2>/dev/null | cut -d ' ' -f 2; }
+  if [[ $(uv_version || :) != "$uv_pin" ]]; then
+    # The versioned installer checks the SHA-256 of the archive and leaves login profiles alone.
+    curl -fsSL "https://astral.sh/uv/$uv_pin/install.sh" | env UV_UNMANAGED_INSTALL="$local_bin" sh
+    hash -r
+  fi
+  [[ $(uv_version || :) == "$uv_pin" ]] || fail 'uv のバージョンが一致しません。'
+  UV_PROJECT_ENVIRONMENT="$venv" uv sync --locked --python /usr/bin/python3
   chrome=${V4_CHROMIUM:-$(command -v google-chrome || :)}
   if [[ -z $chrome ]]; then
     if ! "$venv/bin/python3" -c 'from playwright.sync_api import sync_playwright

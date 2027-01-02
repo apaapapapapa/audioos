@@ -283,7 +283,7 @@ python3 -B scripts/v7/run_v7.py pilot
 
 ### ツールと OS のバージョンを更新する
 
-npm、Cargo、Node.js、GitHub Actions は [Renovate](renovate.json) が各定義ファイルを更新します。それ以外のバージョンは [scripts/versions.env](scripts/versions.env) にまとめ、スクリプトと CI はこのファイルを読みます。別の場所に直接書くと CI が失敗します。
+npm、Cargo、Node.js、Python（[uv](pyproject.toml)）、GitHub Actions は [Renovate](renovate.json) が各定義ファイルを更新します。それ以外のバージョンは [scripts/versions.env](scripts/versions.env) にまとめ、スクリプトと CI はこのファイルを読みます。別の場所に直接書くと CI が失敗します。
 
 | 対象                                               | 更新方法                                                              |
 | -------------------------------------------------- | --------------------------------------------------------------------- |

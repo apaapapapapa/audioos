@@ -8,6 +8,8 @@ on:
       - ".github/workflows/ubuntu.yml"
       - "scripts/ubuntu.sh"
       - "scripts/versions.env"
+      - "pyproject.toml"
+      - "uv.lock"
       - "scripts/v5-v7/**"
       - "rust-toolchain.toml"
       - ".node-version"

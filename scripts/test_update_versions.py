@@ -15,7 +15,7 @@ A, B = "a" * 64, "b" * 64
 class Versions(unittest.TestCase):
     def test_bash_and_python_read_the_same_values(self):
         env = update.read_env(update.ENV.read_text())
-        self.assertEqual(set(env), {"PLAYWRIGHT_VERSION", "FNM_VERSION", *update.FORMATS})
+        self.assertEqual(set(env), {"FNM_VERSION", *update.FORMATS})
         for key, pattern in update.FORMATS.items():
             self.assertRegex(env[key], rf"\A{pattern}\Z")
         script = 'source "$1"; shift; for k; do echo "$k=${!k}"; done'
@@ -33,7 +33,7 @@ class Versions(unittest.TestCase):
                  ROOT / "scripts/v3/audioos_defconfig"]
         found = [f"{p.relative_to(ROOT)}:{n}" for p in files
                  for n, line in enumerate(p.read_text().splitlines(), 1) if pinned.search(line)]
-        self.assertEqual(found, [], "use scripts/versions.env instead")
+        self.assertEqual(found, [], "use scripts/versions.env, or pyproject.toml for Playwright")
 
     def test_newest_releases(self):
         page = "".join(f'<a href="/downloads/buildroot-{v}.tar.xz">' for v in ("2026.08.10", "2026.11", "2026.08.9", "2026.11-rc3"))

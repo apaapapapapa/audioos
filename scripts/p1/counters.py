@@ -5,6 +5,7 @@ from pathlib import Path
 from statistics import median
 import struct
 import time
+from typing import Any
 
 from run import check, write_json, NS
 
@@ -30,7 +31,7 @@ class Counters:
         if task_clock:
             self.primary = "task-clock"
             events = {"task-clock": (1, 1)}
-        self.info = dict(events=events, user_only=True, min_running=RATIO, unavailable={},
+        self.info: dict[str, Any] = dict(events=events, user_only=True, min_running=RATIO, unavailable={},
                          primary=self.primary)
         try:
             for name, (kind, config) in events.items():

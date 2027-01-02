@@ -3,6 +3,7 @@ import io
 import signal
 import tempfile
 import unittest
+from itertools import pairwise
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,8 +15,8 @@ class Acceptance(unittest.TestCase):
         ids, seconds = run.program("switch")
         rates = [run.fmt(key)[0] for key in ids]
         self.assertEqual((len(ids), seconds), (151, 1))
-        self.assertEqual(sum(a == b for a, b in zip(rates, rates[1:])), 100)
-        self.assertEqual(sum(a != b for a, b in zip(rates, rates[1:])), 50)
+        self.assertEqual(sum(a == b for a, b in pairwise(rates)), 100)
+        self.assertEqual(sum(a != b for a, b in pairwise(rates)), 50)
         for case, expected in [("endurance", 28800), ("compare", 1800), ("compare-buffer", 1800)]:
             ids, seconds = run.program(case)
             self.assertLessEqual(len(ids), 256)

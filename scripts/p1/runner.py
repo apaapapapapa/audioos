@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/v7"))
 import run_v7 as v7
 from metrics import Meter, interval, summarize, values
-from run import check, configure, evaluate, fmt, prepare, request, write_json, NS
+from run import check, configure, evaluate, prepare, request, write_json
 
 COUNTS = ("syscr", "rchar", "syscw", "wchar", "write_bytes")
 

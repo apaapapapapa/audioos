@@ -15,7 +15,7 @@
     "build:engine": "cargo build --locked --release -p audioos-playback-engine",
     "build": "vp build && node scripts/build-shell.mjs",
     "preview": "vp preview",
-    "check": "vp check --deny-warnings",
+    "check": "vp check --deny-warnings && stylelint \"web/src/**/*.css\"",
     "test": "vp test run",
     "release": "semantic-release"
   },
@@ -31,6 +31,8 @@
     "@solidjs/vite-plugin": "3.0.1",
     "@types/node": "26.6.12",
     "semantic-release": "26.0.3",
+    "stylelint": "18.3.0",
+    "stylelint-config-recommended": "19.1.0",
     "typescript": "7.1.2",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
     "vite-plus": "1.12.0"

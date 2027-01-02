@@ -225,7 +225,7 @@ def execute(case, mode, out, build):
                 check(summary["wav_sha256"] == [digest(p) for p in files], "fixture changed")
                 try:
                     report = trial(inputs, path, files, source, ids, seconds)
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 # Record it and go on with the next trial.
                     report = dict(mode=source, result="FAIL", error=str(exc))
                 write_json(path / "result.json", report)
                 summary["trials"].append(report)

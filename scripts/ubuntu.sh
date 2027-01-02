@@ -5,7 +5,7 @@ set -euo pipefail
 usage() {
   cat <<'HELP'
 bash scripts/ubuntu.sh [test] [--control] [--dry-run]
-bash scripts/ubuntu.sh dev [--vm] [--browser] [--network] [--dry-run]
+bash scripts/ubuntu.sh dev [--vm] [--browser] [--network] [--lint] [--dry-run]
 
   test       V5–V7 配布物の照合と事前チェックのみ。長時間試験は開始しません。
   --control  Host を通さない対照試験用の C コンパイラを追加
@@ -13,16 +13,17 @@ bash scripts/ubuntu.sh dev [--vm] [--browser] [--network] [--dry-run]
   --vm       V2 / V3 の QEMU・Buildroot と ARM64 ターゲットを追加
   --browser  V4 / V6 の Playwright を uv で .venv に追加
   --network  V4 の音源切断試験用に SSHFS と SFTP を追加
+  --lint     Bash・Python・C・GitHub Actions の静的解析と整形のツールを uv で .venv に追加
   --dry-run  予定を表示。インストール、ネットワーク接続、ファイル作成なし
 HELP
 }
 
 fail() { printf 'AudioOS: %s\n' "$*" >&2; exit 2; }
-mode=test
+mode='test'
 case ${1:-} in
   dev|test) mode=$1; shift ;;
 esac
-dry=0 control=0 vm=0 browser=0 network=0
+dry=0 control=0 vm=0 browser=0 network=0 lint=0
 for arg in "$@"; do
   case $arg in
     --dry-run) dry=1 ;;
@@ -30,12 +31,13 @@ for arg in "$@"; do
     --vm) vm=1 ;;
     --browser) browser=1 ;;
     --network) network=1 ;;
+    --lint) lint=1 ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; fail "不明な引数 $arg" ;;
   esac
 done
 if [[ $mode == test ]]; then
-  (( ! vm && ! browser && ! network )) || fail '--vm・--browser・--network は dev 用です。'
+  (( ! vm && ! browser && ! network && ! lint )) || fail '--vm・--browser・--network・--lint は dev 用です。'
 else
   (( ! control )) || fail 'dev は C コンパイラを含みます。--control は test 用です。'
 fi
@@ -49,8 +51,9 @@ if (( ! dry )); then
   (( EUID != 0 )) || fail 'sudo を付けずに一般ユーザーで実行してください。'
   [[ -r /etc/os-release ]] || fail 'Ubuntu 24.04 以降が必要です。'
   . /etc/os-release
-  [[ ${ID:-} == ubuntu ]] && dpkg --compare-versions "${VERSION_ID:-0}" ge 24.04 ||
+  if [[ ${ID:-} != ubuntu ]] || ! dpkg --compare-versions "${VERSION_ID:-0}" ge 24.04; then
     fail 'Ubuntu 24.04 以降が対象です。予定のみ確認するには --dry-run を使用してください。'
+  fi
   case $(uname -m) in
     x86_64|aarch64) ;;
     *) fail '64 bit の x86-64 / ARM64 に対応します。' ;;
@@ -98,6 +101,7 @@ if (( dry )); then
     echo "pnpm  必要ならローカル npm 経由 / pnpm install --frozen-lockfile"
     if (( vm )); then echo "rustup target add aarch64-unknown-linux-gnu"; fi
     if (( browser )); then grep -E 'playwright|required-version' pyproject.toml; echo "uv  必要なら公式インストーラー経由 / uv sync --locked (Chrome がなければ Chromium と APT 依存も準備)"; fi
+    if (( lint )); then grep required-version pyproject.toml; echo "uv  必要なら公式インストーラー経由 / uv sync --locked --group lint"; fi
   else
     echo "SHA-256 + python3 $kit/start.py check"
   fi
@@ -155,7 +159,8 @@ if [[ $(node -v 2>/dev/null || :) != "v$node_pin" ]] || ! command -v npm >/dev/n
   export FNM_DIR="$local_dir/fnm"
   fnm install "$node_pin"
   node_path=$(fnm exec --using="$node_pin" -- node -p 'process.execPath')
-  export PATH="$(dirname "$node_path"):$PATH"
+  node_dir=$(dirname "$node_path")
+  export PATH="$node_dir:$PATH"
 fi
 [[ $(node -v) == "v$node_pin" ]] || fail 'Node.js のバージョンが一致しません。'
 node_bin=$(dirname "$(node -p 'process.execPath')")
@@ -172,9 +177,8 @@ pnpm_bin=$(dirname "$(command -v pnpm)")
 pnpm install --frozen-lockfile
 
 env_path="$rust_bin:$pnpm_bin:$node_bin:$local_bin:$(dirname "$(command -v rustup)")"
-chrome=
-if (( browser )); then
-  venv=$root/.venv
+venv=$root/.venv
+if (( browser || lint )); then
   uv_version() { uv --version 2>/dev/null | cut -d ' ' -f 2; }
   if [[ $(uv_version || :) != "$uv_pin" ]]; then
     # The versioned installer checks the SHA-256 of the archive and leaves login profiles alone.
@@ -182,7 +186,13 @@ if (( browser )); then
     hash -r
   fi
   [[ $(uv_version || :) == "$uv_pin" ]] || fail 'uv のバージョンが一致しません。'
-  UV_PROJECT_ENVIRONMENT="$venv" uv sync --locked --python /usr/bin/python3
+  groups=()
+  if (( lint )); then groups+=(--group lint); fi
+  UV_PROJECT_ENVIRONMENT="$venv" uv sync --locked --python /usr/bin/python3 "${groups[@]}"
+  env_path="$venv/bin:$env_path"
+fi
+chrome=
+if (( browser )); then
   chrome=${V4_CHROMIUM:-$(command -v google-chrome || :)}
   if [[ -z $chrome ]]; then
     if ! "$venv/bin/python3" -c 'from playwright.sync_api import sync_playwright
@@ -197,7 +207,6 @@ with sync_playwright() as p:
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
     p.chromium.launch(executable_path=os.environ["V4_CHROMIUM"] or None).close()'
-  env_path="$venv/bin:$env_path"
 fi
 
 tmp=$(mktemp "$local_dir/env.XXXXXXXX")
@@ -205,6 +214,7 @@ trap 'rm -f -- "$tmp"' EXIT
 {
   echo '# Generated for this checkout. Use with Bash.'
   printf 'export RUSTUP_TOOLCHAIN=%q\n' "$channel"
+  # shellcheck disable=SC2016 # Expanded when the file is sourced.
   printf 'export PATH=%q:"$PATH"\n' "$env_path"
   if (( browser )); then printf 'export V4_CHROMIUM=%q\n' "$chrome"; fi
 } > "$tmp"

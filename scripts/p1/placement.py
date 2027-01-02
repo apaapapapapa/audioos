@@ -55,7 +55,8 @@ def snapshot(tid):
 
 def cpu_delta(before, after):
     if isinstance(before, str) or isinstance(after, str):
-        raise ValueError(before if isinstance(before, str) else after)
+        # The recorded read error stands in for the counters.
+        raise ValueError(before if isinstance(before, str) else after)  # noqa: TRY004
     if before.keys() != after.keys():
         raise ValueError("interrupt rows changed")
     totals = {}

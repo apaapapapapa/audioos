@@ -10,6 +10,7 @@ from statistics import median
 import sys
 import tempfile
 import time
+from typing import Any
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from plans import PAIRS, trials
@@ -17,7 +18,7 @@ from runner import ROOT, run_trial, check, v7, write_json
 
 
 def hardware():
-    info = {}
+    info: dict[str, Any] = {}
     for line in Path("/proc/cpuinfo").read_text().splitlines():
         key, _, value = line.partition(":")
         if key.strip() in ("model name", "CPU part", "CPU implementer", "model", "cpu family"):
@@ -87,8 +88,8 @@ def report(out, summary):
     rows = summary["trials"]
     lines = ["# AudioOS P1　" + summary["case"], "", "実行状態　" + summary["status"], "",
              "仮想 ALSA・80 ms。PCM と測定記録の確認。音質や実機での優劣は判定しない。", "",
-             "| 条件 | フレーム | 枯渇 | 最小残量 ms | p99.9 µs | Host 書込回数 | 再生スレッド書込回数 | "
-             "ストレージ計上 B | カウンター / 100 万フレーム |",
+             ("| 条件 | フレーム | 枯渇 | 最小残量 ms | p99.9 µs | Host 書込回数 | 再生スレッド書込回数 | "
+             "ストレージ計上 B | カウンター / 100 万フレーム |"),
              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for r in rows:
         metric = r.get("pmu", {}).get("median_per_million")
@@ -113,8 +114,8 @@ def report(out, summary):
                   "各組の差とその中央値。PMU は各試行内の区間中央値を使用。", "",
                   "| 指標 | 各組 | 中央値 |", "| --- | --- | ---: |"]
         for key, mid in summary["comparison"]["median"].items():
-            values = ", ".join(f"{d[key]:.3f}" for d in summary["comparison"]["pairs"])
-            lines.append(f"| {key} | {values} | {mid:.3f} |")
+            pairs = ", ".join(f"{d[key]:.3f}" for d in summary["comparison"]["pairs"])
+            lines.append(f"| {key} | {pairs} | {mid:.3f} |")
     if summary.get("requested_cpu") is not None:
         cpu = str(summary["requested_cpu"])
         lines += ["", "## CPU 配置", "",

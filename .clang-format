@@ -1,0 +1,8 @@
+# Close to the existing style: 4 spaces, short guards on one line.
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 110
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: WithoutElse
+Cpp11BracedListStyle: false
+SortIncludes: Never

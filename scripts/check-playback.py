@@ -16,6 +16,7 @@ import urllib.error
 import urllib.request
 import wave
 from contextlib import contextmanager
+from itertools import pairwise
 from pathlib import Path
 
 # Keep the 32-bit regression separate from the four V1 formats.
@@ -32,6 +33,7 @@ def service(*args, pass_fds=(), **settings):
     with subprocess.Popen(args, stdout=subprocess.PIPE, env=environment(settings),
                           pass_fds=pass_fds, text=True) as proc:
         try:
+            assert proc.stdout
             assert select.select([proc.stdout], [], [], 5)[0], "startup timed out"
             line = proc.stdout.readline()
             assert "AudioOS" in line, f"failed to start {args[0]}"
@@ -366,7 +368,7 @@ def check_gapless(root, plugins, host, host_only, target, evidence):
     edges = [0, 4800] + [4801 + i*893 for i in range(99)] + [96000]
     whole = write_wav(root / "whole.wav", 48000, signal)
     pieces = [write_wav(root / f"part-{a}.wav", 48000, signal[a*4:b*4])
-              for a, b in zip(edges, edges[1:])]
+              for a, b in pairwise(edges)]
     changed = write_wav(root / "changed.wav", 44100, signal[:44100*4])
     paths = [whole, *pieces, changed]
     assert len(pieces) == 101
@@ -447,7 +449,7 @@ def check_profiles(root, host, host_only, output, paths, pcm, tracks, captures, 
                          (host_only, remote | settings), (host, output | {"AUDIOOS_PURE_PLAYBACK": "1"}),
                          (host, output | settings | {"AUDIOOS_PREFETCH": "1"}),
                          (host, output | {"AUDIOOS_LOCK_PCM": "auto"})]:
-        result = subprocess.run([binary, paths[0]], env=environment(opts), capture_output=True, timeout=4)
+        result = subprocess.run([binary, paths[0]], env=environment(opts), capture_output=True, timeout=4, check=False)
         assert result.returncode != 0 and b"AudioOS Host" not in result.stdout
     with service(host, *paths, **output, AUDIOOS_GAPLESS="1", AUDIOOS_MEMORY_MIB="1"):
         assert api("pure") is None and not api("status")["purePlayback"]
@@ -545,7 +547,7 @@ pcm.null "hw:TEST,0"
         f.writeframes(bytes(128))
     for settings in (output, remote):
         rejected = subprocess.run([host, invalid], env=environment(settings), timeout=5,
-                                  capture_output=True, text=True)
+                                  capture_output=True, text=True, check=False)
         assert rejected.returncode != 0 and "expected stereo PCM WAV" in rejected.stderr
         assert not any(captures.iterdir())
     print("unsupported 8-bit input rejected at startup in both modes")

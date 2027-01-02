@@ -103,7 +103,7 @@ class IrqTests(unittest.TestCase):
                 if interrupt:
                     stop = iter([False, False, True, True, True])
                     with self.assertRaises(InterruptedError):
-                        irq.hold(self.record, 60, lambda: next(stop))
+                        irq.hold(self.record, 60, lambda stop=stop: next(stop))
                 else:
                     irq.hold(self.record, 0, lambda: False)
                 self.assertEqual([c.args[1] for c in write.call_args_list], ["1", "0-3"])
@@ -158,9 +158,9 @@ class IrqTests(unittest.TestCase):
         for args in [(3, 42, 2, 3), (3, 42, 2, 2), (3, 43, 2, 0), (3, 42, 2, 9)]:
             with self.assertRaises(RuntimeError):
                 irq.plan(*args)
-        with patch.object(irq, "balance_running", return_value=True):
-            with self.assertRaisesRegex(RuntimeError, "irqbalance"):
-                irq.hold(irq.plan(3, 42, 2, 1), 0, lambda: False)
+        with patch.object(irq, "balance_running", return_value=True), \
+                self.assertRaisesRegex(RuntimeError, "irqbalance"):
+            irq.hold(irq.plan(3, 42, 2, 1), 0, lambda: False)
         self.actions.write_text("xhci_hcd,other")
         with self.assertRaises(RuntimeError):
             irq.plan(3, 42, 2, 0)

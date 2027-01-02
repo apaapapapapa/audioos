@@ -142,9 +142,6 @@
   font-weight: 600;
   letter-spacing: 0.16em;
 }
-.console {
-  min-width: 0;
-}
 .shell h1 {
   overflow-wrap: anywhere;
   margin: 8px 0 0;

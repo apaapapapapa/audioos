@@ -21,7 +21,7 @@ def preview():
     with socket.create_server(("127.0.0.1", 0)) as probe:
         port = probe.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
-    cmd = [ROOT / "node_modules/.bin/vp", "preview", "--host", "127.0.0.1",
+    cmd = [str(ROOT / "node_modules/.bin/vp"), "preview", "--host", "127.0.0.1",
            "--port", str(port), "--strictPort"]
 
     def ready():

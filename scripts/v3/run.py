@@ -69,7 +69,7 @@ def boot(phase, release, role, hashes, logs):
         print(" ".join(args), file=f, flush=True)
         offset = f.tell()
         result = subprocess.run(args, cwd=folder, stdout=f, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, timeout=180)
+                                stdin=subprocess.DEVNULL, timeout=180, check=False)
     serial = log.read_bytes()[offset:].decode(errors="replace")
     print(serial, flush=True)
     result.check_returncode()

@@ -13,7 +13,7 @@ def trials(case, smoke, reverse):
     if case == "smoke":
         return ["album", "pure", "long", "short", "prefetch"]
     first, second = ("long", "short") if case == "reuse" else ("album", case)
-    order = ("AA",)*5 if case == "baseline" else ORDER
+    order: tuple[str, ...] = ("AA",)*5 if case == "baseline" else ORDER
     if smoke:
         order = order[:1]
     return [first if c == "A" else second for pair in order for c in (pair[::-1] if reverse else pair)]

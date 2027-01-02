@@ -79,7 +79,7 @@ static snd_pcm_sframes_t transfer(snd_pcm_ioplug_t *io,
     if (s->previous) s->service[s->samples++] = entry - s->previous;
     const uint8_t *p = (const uint8_t *)areas[0].addr + offset * width;
     for (unsigned i = 0; i < count; i++, p += width) {
-        uint32_t expected = s->key * 32000000U + s->submitted + i;
+        uint32_t expected = (uint64_t)s->key * 32000000U + s->submitted + i;
         if (p[0] != (uint8_t)expected || p[1] != (uint8_t)(expected >> 8) ||
             p[2] != (uint8_t)(expected >> 16) || p[3] != (uint8_t)(expected >> 24) ||
             (width == 6 && (p[4] != 0xa5 || p[5] != 0x5a))) {

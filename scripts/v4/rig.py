@@ -74,6 +74,7 @@ def wait_for(predicate, timeout=8):
 @contextmanager
 def service(command):
     proc = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
+    assert proc.stdout
     try:
         require(select.select([proc.stdout], [], [], 10)[0], "Service startup timeout")
         line = proc.stdout.readline().strip()

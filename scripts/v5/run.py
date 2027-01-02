@@ -71,7 +71,7 @@ def fixture(path, key, seconds):
                     block[i::6] = raw[i::4]
                 block[4::6] = b"\xa5" * rate
                 block[5::6] = b"\x5a" * rate
-                raw = block
+                raw = bytes(block)
             f.writeframesraw(raw)
 
 

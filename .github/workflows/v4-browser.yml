@@ -48,10 +48,12 @@ jobs:
       - name: Test portrait touch controls and manual recovery from Target shutdown
         run: |
           source .venv/bin/activate
-          export V4_CHROMIUM="$(command -v google-chrome)"
+          V4_CHROMIUM=$(command -v google-chrome)
+          export V4_CHROMIUM
           bash scripts/v4/lan.sh scripts/v4/controls.py
       - name: Take the touch browser offline for 30 real minutes on an isolated LAN
         run: |
           source .venv/bin/activate
-          export V4_CHROMIUM="$(command -v google-chrome)"
+          V4_CHROMIUM=$(command -v google-chrome)
+          export V4_CHROMIUM
           bash scripts/v4/lan.sh scripts/v4/browser.py

@@ -49,6 +49,7 @@ def boot(number, stream, child):
                 if "QMP" not in json.loads(stream.readline()):
                     raise RuntimeError("No QMP greeting")
                 command(stream, "qmp_capabilities")
+                assert vm.stdout
                 for line in vm.stdout:
                     print(line, end="", flush=True)
                     print(line, end="", file=log, flush=True)

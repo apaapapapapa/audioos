@@ -90,8 +90,8 @@ def summarize(rows):
 def report_table(case, trials):
     """One row per Host, retaining trial order and the two measurement phases."""
     lines = [f"# AudioOS V7　{case}", "",
-             f"単体 Host、80 ms。1 試行は {trials[0]['expected_s']} 秒分の PCM。"
-             "各行は実行順。準備には曲の切替と先読みを含む。CPU は 1 コアを 100% とする。", "",
+             (f"単体 Host、80 ms。1 試行は {trials[0]['expected_s']} 秒分の PCM。"
+             "各行は実行順。準備には曲の切替と先読みを含む。CPU は 1 コアを 100% とする。"), "",
              "| # | 方式 | PCM フレーム | 枯渇 | 初回準備 ms | 最大 RSS KiB | p99.9 µs | 最大 µs | 最小残量 ms |",
              "|---|---|---:|---:|---:|---:|---:|---:|---:|"]
     for i, r in enumerate(trials, 1):
@@ -101,8 +101,8 @@ def report_table(case, trials):
                      f"{r['min_buffer_ns']/1e6:.2f} |")
     for phase, title in (("prepare", "準備"), ("play", "再生")):
         lines += ["", f"## {title}区間の合計", "",
-                  "| # | 方式 | 経過 ms | CPU ms | CPU % | 再生スレッドの読取 B | 読取回数 | "
-                  "Host ディスク読／書 B | lo 受／送 B | 他 受／送 B | IRQ／softirq | 自発／非自発切替 |",
+                  ("| # | 方式 | 経過 ms | CPU ms | CPU % | 再生スレッドの読取 B | 読取回数 | "
+                  "Host ディスク読／書 B | lo 受／送 B | 他 受／送 B | IRQ／softirq | 自発／非自発切替 |"),
                   "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
         for i, r in enumerate(trials, 1):
             p = r[phase]
@@ -111,7 +111,7 @@ def report_table(case, trials):
                          f"{p['read_bytes']} / {p['write_bytes']} | {p['lo_rx']} / {p['lo_tx']} | "
                          f"{p['other_rx']} / {p['other_tx']} | {p['system_irq']} / {p['system_softirq']} | "
                          f"{p['voluntary']} / {p['involuntary']} |")
-    lines += ["", "読取は論理 I/O。ディスクは Linux が Host に計上した量で、ログ書き込みを含む。"
+    lines += ["", ("読取は論理 I/O。ディスクは Linux が Host に計上した量で、ログ書き込みを含む。"
               "lo は制御用の通信を含む。通信量はネットワーク名前空間、割り込みは OS 全体の値。"
-              "仮想出力での特性であり、実機や音質の判定には使わない。", ""]
+              "仮想出力での特性であり、実機や音質の判定には使わない。"), ""]
     return "\n".join(lines)

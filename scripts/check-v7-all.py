@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 from types import SimpleNamespace
+from typing import Any
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -41,13 +42,14 @@ class Endurance(unittest.TestCase):
 
     def test_session(self):
         ok = ("PASS", "")
-        for outcomes, status, code in [
+        cases: list[tuple[list[Any], str, int]] = [
             ([ok, ok, ok], "PASS", 0),
             ([ok, ("FAIL", "test failure"), ok], "FAIL", 1),
             ([RuntimeError("invalid evidence"), ok, ok], "FAIL", 1),
             ([ok, KeyboardInterrupt()], "INCOMPLETE", 2),
             ([("INCOMPLETE", "suspended")], "INCOMPLETE", 2),
-        ]:
+        ]
+        for outcomes, status, code in cases:
             with self.subTest(outcomes=outcomes), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 for path in ("v5/build.json", "v7/build-v7.json"):
@@ -69,7 +71,7 @@ class Endurance(unittest.TestCase):
                     self.assertEqual([s["status"] for s in session["stages"]],
                                      [r[0] if isinstance(r, tuple) else status for r in outcomes])
                     self.assertNotIn("RUNNING", z.read("report.md").decode())
-                    self.assertEqual(len(set(s["folder"] for s in session["stages"])), len(called))
+                    self.assertEqual(len({s["folder"] for s in session["stages"]}), len(called))
 
 
 if __name__ == "__main__":

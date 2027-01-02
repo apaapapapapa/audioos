@@ -7,6 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("update_versions", ROOT / "scripts/update-versions.py")
+assert spec and spec.loader
 update = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(update)
 A, B = "a" * 64, "b" * 64

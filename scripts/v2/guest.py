@@ -5,7 +5,8 @@ import time
 import wave
 from pathlib import Path
 
-from check_playback import api, queue, run, service, wait_stopped
+# build.sh copies scripts/check-playback.py into the guest under this name.
+from check_playback import api, queue, run, service, wait_stopped  # type: ignore[import-not-found]
 
 HOST = "/test/host/usr/bin/audioos-host"
 TARGET = "/test/target/usr/bin/audioos-target"

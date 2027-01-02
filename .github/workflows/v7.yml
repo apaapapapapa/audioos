@@ -43,7 +43,7 @@ jobs:
       - name: Verify the extracted kit on all three sources
         run: |
           tmp=$(mktemp -d)
-          cp -r kit/. "$tmp/"
+          cp -R kit/. "$tmp/"
           chmod -x "$tmp/target/v7/host/usr/bin/audioos-host"
           for case in smoke pilot; do
             (cd "$tmp" && python3 -B scripts/v7/run_v7.py "$case" --out "$GITHUB_WORKSPACE/target/v7/$case")

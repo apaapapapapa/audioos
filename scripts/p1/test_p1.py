@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from typing import Any
 import unittest
 from zipfile import ZipFile
 
@@ -53,7 +54,7 @@ class Plans(unittest.TestCase):
 
     def test_counter_windows(self):
         event = [1, 1, 44100, 16, 661500, 0, 15*10**9, 1, 0, 0, 749, 80]
-        sample = dict(seq=1, primary="raw", before={"raw": [2*10**9, 100, 0, 0]},
+        sample: dict[str, Any] = dict(seq=1, primary="raw", before={"raw": [2*10**9, 100, 0, 0]},
                       after={"raw": [12*10**9, 541, 100, 100]})
         self.assertEqual(normalize(sample, event)["raw"]["frames"], 441000)
         raw = (" ".join(map(str, event))+"\n").encode()
